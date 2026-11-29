@@ -182,7 +182,7 @@ function gambarAntam(D) {
   pita(x, D); logoAt(x, 890, 18, 140);
   return c.toBuffer('image/png');
 }
-function gambarGlobal(D, G, hist, tutup) {
+function gambarGlobalLama(D, G, hist, tutup) {
   const { c, x } = dasar(D), a = D?.antam, pj = proyeksi(D, G), neg = pj ? pj.adj < 0 : false, col = neg ? '#e46b5d' : '#5fbf7a';
   T(x, 'XAUUSD', 60, 90, 32, '#a39a86', 'left', 'bold'); T(x, '$' + usd(G.xau), 60, 150, 58, '#f2ede2', 'left', 'bold');
   if (a?.xauRef) { const p = (G.xau - a.xauRef) / a.xauRef; T(x, (p < 0 ? '▼ ' : '▲ ') + pct(Math.abs(p)), 60, 200, 32, p < 0 ? '#e46b5d' : '#5fbf7a', 'left', 'bold'); }
@@ -207,6 +207,83 @@ function gambarGlobal(D, G, hist, tutup) {
   T(x, (tutup ? 'PASAR TUTUP · ' : 'UPDATE · ') + new Date(wib().getTime()).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) + ' ' + jamWIB() + ' WIB', 540, 1170, 34, '#f2ede2', 'center', 'bold');
   T(x, 'Proyeksi hanya perkiraan, bukan saran investasi', 540, 1225, 26, '#a39a86', 'center');
   pita(x, D); logoAt(x, 475, 40, 130);
+  return c.toBuffer('image/png');
+}
+
+/* ---------------- gambar global gaya grafik candlestick (landscape) ---------------- */
+// Sumber candle: Yahoo Finance GC=F 15 menit (disesuaikan ke harga spot) → Twelve Data (jika ada key) → riwayat bot (30 menit)
+async function ambilCandle(G, hist) {
+  const geser = C => { const adj = G.xau - C.at(-1).c; return C.map(k => ({ ...k, o: k.o + adj, h: k.h + adj, l: k.l + adj, c: k.c + adj })); };
+  try {
+    const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=2d', { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const q = (await r.json()).chart.result[0], o = q.indicators.quote[0];
+    const C = q.timestamp.map((t, i) => ({ t: t * 1000, o: o.open[i], h: o.high[i], l: o.low[i], c: o.close[i], v: o.volume[i] || 0 })).filter(k => k.o && k.c && k.h && k.l);
+    if (C.length >= 20) return { src: 'yahoo', C: geser(C.slice(-128)) };
+  } catch (e) { console.log('Candle Yahoo gagal:', e.message); }
+  if (TDKEY) try {
+    const r = await fetch(`https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=15min&outputsize=128&timezone=UTC&apikey=${TDKEY}`);
+    const j = await r.json(), C = (j.values || []).map(v => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z'), o: +v.open, h: +v.high, l: +v.low, c: +v.close, v: 0 })).reverse();
+    if (C.length >= 20) return { src: 'twelvedata', C: geser(C) };
+  } catch (e) { console.log('Candle Twelve Data gagal:', e.message); }
+  const B = new Map();
+  for (const h of hist.filter(h => h.t > NOW.getTime() - 2 * 864e5)) { const k = Math.floor(h.t / 18e5) * 18e5, b = B.get(k);
+    if (!b) B.set(k, { t: k, o: h.x, h: h.x, l: h.x, c: h.x, v: 0 }); else { b.h = Math.max(b.h, h.x); b.l = Math.min(b.l, h.x); b.c = h.x; } }
+  const C = [...B.values()].sort((a, b) => a.t - b.t);
+  return C.length >= 8 ? { src: 'riwayat', C } : { src: 'kosong', C: [] };
+}
+function gambarGlobal(D, G, hist, tutup, K) {
+  if (!K || /^lama$/i.test(process.env.GAMBAR_GLOBAL || '')) return gambarGlobalLama(D, G, hist, tutup);
+  const Wd = 1200, Ht = 675, c = CV.createCanvas(Wd, Ht), x = c.getContext('2d'), a = D?.antam, pj = proyeksi(D, G);
+  const UP = '#26a69a', DN = '#ef5350', X0 = 20, X1 = 1060, Y0 = 110, Y1 = 470, V1 = 560;
+  x.fillStyle = '#0e0f12'; x.fillRect(0, 0, Wd, Ht);
+  const C = K.C, adaVol = C.some(k => k.v > 0);
+  // watermark
+  x.save(); x.translate(560, 330); x.rotate(-0.33); x.font = `bold 96px ${FONT}`; x.fillStyle = 'rgba(255,255,255,.045)'; x.textAlign = 'center'; x.fillText(String(D?.toko?.nama || '@safehaven.assets'), 0, 0); x.restore();
+  if (C.length) {
+    const lo = Math.min(...C.map(k => k.l)), hi = Math.max(...C.map(k => k.h)), pad = (hi - lo) * 0.08 || 2, mn = lo - pad, mx = hi + pad;
+    const py = v => Y1 - (v - mn) / (mx - mn) * (Y1 - Y0), bw = (X1 - X0) / C.length, cx = i => X0 + bw * (i + 0.5);
+    // grid & sumbu harga
+    const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => (mx - mn) / s <= 7) || 200;
+    x.font = `16px ${FONT}`; x.textAlign = 'left';
+    for (let v = Math.ceil(mn / step) * step; v <= mx; v += step) { const y = py(v); x.strokeStyle = 'rgba(255,255,255,.06)'; x.lineWidth = 1; x.beginPath(); x.moveTo(0, y); x.lineTo(X1, y); x.stroke();
+      x.fillStyle = '#8a8f98'; x.fillText(v.toLocaleString('en-US', { minimumFractionDigits: 3 }), X1 + 10, y + 5); }
+    // sumbu waktu (WIB)
+    C.forEach((k, i) => { const w = new Date(k.t + 7 * 3600e3), h = w.getUTCHours(), m = w.getUTCMinutes();
+      if (m === 0 && h % 3 === 0) { x.strokeStyle = 'rgba(255,255,255,.05)'; x.beginPath(); x.moveTo(cx(i), Y0 - 20); x.lineTo(cx(i), V1); x.stroke();
+        T(x, h === 0 ? String(w.getUTCDate()) : String(h).padStart(2, '0') + ':00', cx(i), 590, 16, h === 0 ? '#d1d4dc' : '#8a8f98', 'center', h === 0 ? 'bold' : ''); } });
+    // volume
+    if (adaVol) { const vm = Math.max(...C.map(k => k.v)) || 1; C.forEach((k, i) => { const hgt = k.v / vm * 85; x.fillStyle = (k.c >= k.o ? UP : DN) + '99'; x.fillRect(cx(i) - bw * 0.35, V1 - hgt, bw * 0.7, hgt); }); }
+    // candle
+    C.forEach((k, i) => { const col = k.c >= k.o ? UP : DN; x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1, bw * 0.12);
+      x.beginPath(); x.moveTo(cx(i), py(k.h)); x.lineTo(cx(i), py(k.l)); x.stroke();
+      const yt = py(Math.max(k.o, k.c)), yb = py(Math.min(k.o, k.c)); x.fillRect(cx(i) - bw * 0.35, yt, bw * 0.7, Math.max(1.5, yb - yt)); });
+    // garis & label harga terakhir
+    const lk = C.at(-1), yl = py(lk.c), lc = lk.c >= lk.o ? UP : DN; x.setLineDash([2, 4]); x.strokeStyle = lc; x.lineWidth = 1; x.beginPath(); x.moveTo(0, yl); x.lineTo(X1, yl); x.stroke(); x.setLineDash([]);
+    x.fillStyle = lc; x.fillRect(X1 + 2, yl - 14, 136, 28); T(x, lk.c.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }), X1 + 70, yl + 6, 17, '#fff', 'center', 'bold');
+  }
+  // judul kiri atas: harga per gram
+  T(x, 'Rp ' + Math.round(spotOf(G)).toLocaleString('id-ID') + ' / gr', 24, 62, 46, '#ffffff', 'left', 'bold');
+  const p24 = a?.xauRef ? (G.xau - a.xauRef) / a.xauRef : null;
+  T(x, `XAUUSD $${usd(G.xau)}${p24 !== null ? `  ${p24 < 0 ? '▼' : '▲'} ${pct(Math.abs(p24))}` : ''}  ·  Kurs Rp ${Math.round(G.kurs).toLocaleString('id-ID')}`, 26, 94, 20, '#9aa0a8');
+  // merek kanan atas
+  T(x, String(D?.toko?.nama || '@safehaven.assets'), 975, 58, 26, 'rgba(255,255,255,.55)', 'right', 'bold'); logoAt(x, 990, 22, 56);
+  // angka besar di tengah
+  let besar = null, ket = '';
+  if (pj) { besar = pj.adj; ket = 'per gram sejak update Antam ' + refAntam(a); }
+  else { const h0 = hist.find(h => h.t > NOW.getTime() - 864e5); if (h0) { besar = spotOf(G) - h0.x * h0.k / OZ; ket = 'per gram dalam 24 jam'; } }
+  if (besar !== null) {
+    const naik = besar >= 0, teks = 'IDR ' + (naik ? '+' : '-') + Math.round(Math.abs(besar)).toLocaleString('id-ID');
+    x.save(); x.shadowColor = 'rgba(0,0,0,.85)'; x.shadowBlur = 24; x.font = `bold 124px ${FONT}`; const lw = x.measureText(teks).width, sx = 560 - (lw + 130) / 2;
+    x.fillStyle = naik ? '#4caf50' : '#ef5350'; x.beginPath();
+    if (naik) { x.moveTo(sx + 50, 245); x.lineTo(sx + 100, 335); x.lineTo(sx, 335); } else { x.moveTo(sx, 255); x.lineTo(sx + 100, 255); x.lineTo(sx + 50, 345); } x.closePath(); x.fill();
+    x.fillStyle = '#ffffff'; x.textAlign = 'left'; x.fillText(teks, sx + 130, 340); x.restore();
+    x.save(); x.shadowColor = 'rgba(0,0,0,.9)'; x.shadowBlur = 12; T(x, ket, 560, 385, 24, '#e6e6e6', 'center'); x.restore();
+  }
+  if (tutup) { x.fillStyle = 'rgba(14,15,18,.7)'; x.fillRect(360, 410, 400, 54); T(x, 'PASAR TUTUP', 560, 448, 32, '#f3d98b', 'center', 'bold'); }
+  // pita bawah: proyeksi + waktu
+  const g = x.createLinearGradient(0, 610, Wd, Ht); g.addColorStop(0, '#b8902f'); g.addColorStop(0.5, '#e3c46f'); g.addColorStop(1, '#b8902f'); x.fillStyle = g; x.fillRect(0, 610, Wd, 65);
+  T(x, pj ? `Proyeksi Antam: beli ±${rp(pj.beli)} · buyback ±${rp(pj.bb)}` : 'Harga emas global', 24, 652, 23, '#14120d', 'left', 'bold');
+  T(x, new Date(wib().getTime()).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ' ' + jamWIB() + ' WIB', 1176, 652, 23, '#14120d', 'right', 'bold');
   return c.toBuffer('image/png');
 }
 
@@ -439,6 +516,7 @@ const TIPS = [
 const dekatJam = (ms) => { const W = ST.hist.filter(h => Math.abs(h.t - ms) < 20 * 60e3).sort((p, q) => Math.abs(p.t - ms) - Math.abs(q.t - ms)); return W[0]; };
 async function konten(D, G) {
   if (jamSunyi()) return;
+  if (hariMinggu()) { await testiManual(D); return; }        // Minggu: tanpa konten otomatis
   ST.k = ST.k || {};
   const w = wib(), hm = w.getUTCHours() * 60 + w.getUTCMinutes(), dow = w.getUTCDay(), hr = tglWIB(), a = D?.antam;
   const waktunya = (k, mulai, selesai) => aktif(k) && hm >= mulai && hm < selesai && ST.k[k] !== hr;
@@ -485,15 +563,15 @@ async function konten(D, G) {
   const kirimTesti = async t => { const v = await video('testi', { pengirim: t.nama, kota: t.kota, isi: t.isi, bintang: t.bintang });
     const s = `⭐ <b>KATA PELANGGAN KAMI</b>\n${'★'.repeat(t.bintang || 5)}\n\n“${esc(t.isi)}”\n— <b>${esc(t.nama)}</b>${t.kota ? ', ' + esc(t.kota) : ''}\n\nTerima kasih atas kepercayaannya 🙏 Mau beli atau jual emas? Chat kami 👇` + kaki(D, true).replace('Proyeksi hanya perkiraan, bukan saran investasi.', '');
     await kirim('testi', null, s, s, true, false, v); ST.testiAt = NOW.getTime(); console.log('Terkirim: testimoni ' + t.nama); };
-  if (aktif('testi') && TK?.ver && TK.ver !== ST.testiVer) { const t = TL.find(x => x.id === TK.id); if (t && NOW.getTime() - TK.ver < 2 * 864e5) await kirimTesti(t); ST.testiVer = TK.ver; }
+  await testiManual(D, kirimTesti);
   if (TL.length && dow === 3 && waktunya('testi', 960, 1080)) {
     if (NOW.getTime() - (ST.testiAt || 0) > 2 * 864e5) { const i = (ST.testiIdx || 0) % TL.length; await kirimTesti(TL[i]); ST.testiIdx = i + 1; }
     ST.k.testi = hr;
   }
   // 📅 Agenda ekonomi (FOMC, CPI, dan agenda dari aplikasi)
   await agenda(D, G);
-  // 💭 Andai dulu beli (Minggu 10.00–12.00, saat pasar libur)
-  if (dow === 0 && a?.riwayat?.length && a.bb && waktunya('andai', 600, 720)) {
+  // 💭 Andai dulu beli (Sabtu 14.00–16.00, setelah rekap mingguan)
+  if (dow === 6 && a?.riwayat?.length && a.bb && waktunya('andai', 840, 960)) {
     const R = a.riwayat.filter(r => r.beli), cari = n => { const t = new Date(NOW.getTime() - n * 864e5 + 7 * 3600e3).toISOString().slice(0, 10); return R.filter(r => r.tgl <= t).slice(-1)[0]; };
     const dataAndai = [];
     const baris = [[7, '1 minggu'], [30, '1 bulan'], [90, '3 bulan']].map(([n, l]) => { const r = cari(n); if (!r) return ''; const sel = (a.bb - r.beli) * 10;
@@ -506,6 +584,18 @@ async function konten(D, G) {
     }
     ST.k.andai = hr;
   }
+}
+async function testiManual(D, kirimT) {                          // testimoni yang ditekan "Kirim ke channel" di aplikasi
+  const TL = D?.toko?.testi || [], TK = D?.toko?.testiKirim;
+  if (!aktif('testi') || !TK?.ver || TK.ver === ST.testiVer) return;
+  const t = TL.find(x => x.id === TK.id);
+  if (t && NOW.getTime() - TK.ver < 2 * 864e5) {
+    if (kirimT) await kirimT(t);
+    else { const v = await video('testi', { pengirim: t.nama, kota: t.kota, isi: t.isi, bintang: t.bintang });
+      const s = `⭐ <b>KATA PELANGGAN KAMI</b>\n${'★'.repeat(t.bintang || 5)}\n\n“${esc(t.isi)}”\n— <b>${esc(t.nama)}</b>${t.kota ? ', ' + esc(t.kota) : ''}\n\nTerima kasih atas kepercayaannya 🙏 Mau beli atau jual emas? Chat kami 👇` + kaki(D, true).replace('Proyeksi hanya perkiraan, bukan saran investasi.', '');
+      await kirim('testi', null, s, s, true, false, v); ST.testiAt = NOW.getTime(); console.log('Terkirim: testimoni ' + t.nama); }
+  }
+  ST.testiVer = TK.ver;
 }
 async function hasilPolling(a) {                                    // dipanggil setelah harga Antam baru terkirim
   const P = ST.poll; if (!aktif('polling') || !P || P.selesai || a.tgl <= P.tgl) return;
@@ -583,6 +673,10 @@ async function agenda(D, G) {
     }
   }
 }
+// Akhir pekan: Minggu tidak ada update global & konten otomatis. Sabtu update global berjalan sampai pasar global tutup
+// (bot mendeteksi sendiri, lalu mengirim "Pasar tutup" sekali). Harga Antam Sabtu tetap diposting.
+function bolehGlobal(ms) { return wib(new Date(ms)).getUTCDay() !== 0; }
+const hariMinggu = () => wib().getUTCDay() === 0;
 function cariSlot() {                                           // jadwal kelipatan PERIODE terdekat: ≤4 menit ke depan atau ≤4 menit lewat
   const P = PERIODE * 60e3, t = NOW.getTime(), next = Math.ceil(t / P) * P, prev = Math.floor(t / P) * P;
   if (next - t <= TELAT_MAKS && next !== t) return next;
@@ -633,7 +727,7 @@ async function main() {
   }
   // 2) & 3) update global TEPAT di menit kelipatan PERIODE (WIB) / pasar tutup
   const slot = cariSlot();
-  if (slot) {
+  if (slot && bolehGlobal(slot)) {
     if (slot > NOW.getTime()) {                                  // dipicu 1 menit lebih awal → tunggu sampai detik ke-0
       const tunggu = slot - (MOCK ? NOW.getTime() : Date.now());
       console.log(`Menunggu ${Math.round(tunggu / 1000)} detik sampai ${jamWIB(new Date(slot))} WIB`);
@@ -647,18 +741,20 @@ async function main() {
     const umur = G.at ? (NOW.getTime() - new Date(G.at).getTime()) / 60e3 : 0, buka = G.at && umur < 30;
     if (buka) {
       ST.tutup = false;
-      if (slot && slot !== ST.globalSlot && !jamSunyi()) {
+      if (slot && slot !== ST.globalSlot && !jamSunyi() && bolehGlobal(slot)) {
         const w = wib(new Date(slot)), mHari = w.getUTCHours() * 60 + w.getUTCMinutes(), perJam = w.getUTCMinutes() === 0;
         const keWa = mHari % WA_MENIT === 0 && dalamJam(WA_AKTIF);
         const cap = capGlobal(D, G, false, !perJam);
-        await kirim('global', CV ? gambarGlobal(D, G, ST.hist, false) : null, cap, cap, keWa, !perJam);
+        const K = CV ? await ambilCandle(G, ST.hist) : null; if (K) console.log('Sumber candle: ' + K.src + ' (' + K.C.length + ')');
+        await kirim('global', CV ? gambarGlobal(D, G, ST.hist, false, K) : null, cap, cap, keWa, !perJam);
         ST.globalSlot = slot; ST.globalAt = NOW.getTime(); ST.lastG = { x: G.xau, k: G.kurs, t: NOW.getTime() }; if (keWa) ST.waGlobalAt = NOW.getTime();
         console.log(`Terkirim: global ${jamWIB()} WIB` + (perJam ? ' (dengan notifikasi)' : ' (senyap)') + (keWa ? ' + WA' : ''));
-      } else console.log('Update global: bukan jadwal / sudah terkirim / jam sunyi.');
+      } else console.log('Update global: bukan jadwal / sudah terkirim / jam sunyi / akhir pekan.');
       ST.xauAt = G.at;
-    } else if (umur >= 60 && !ST.tutup && ST.xauAt) {
+    } else if (umur >= 60 && !ST.tutup && ST.xauAt && bolehGlobal(NOW.getTime())) {
       const cap = capGlobal(D, G, true);
-      await kirim('tutup', CV ? gambarGlobal(D, G, ST.hist, true) : null, cap, cap); ST.tutup = true; console.log('Terkirim: pasar tutup');
+      const K = CV ? await ambilCandle(G, ST.hist) : null;
+      await kirim('tutup', CV ? gambarGlobal(D, G, ST.hist, true, K) : null, cap, cap); ST.tutup = true; console.log('Terkirim: pasar tutup');
     } else console.log('Update global: pasar diam, tidak ada yang dikirim.');
   }
   // 3b) konten channel: kabar pagi, tebak harga, edukasi, alert gerak cepat, andai dulu beli
