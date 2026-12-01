@@ -1,81 +1,16 @@
 {
  "versi": 1,
- "diterbitkan": "2026-11-30T02:41:58.183Z",
+ "diterbitkan": "2026-12-01T04:35:40.179Z",
  "sumber": "aplikasi",
  "toko": {
   "nama": "@safehaven.assets",
   "wa": "6285716522215",
   "tampil": true,
-  "jual": 2650000,
-  "buyback": 2188000,
-  "manual": true,
-  "tabel": {
-   "1": {
-    "j": 2650000,
-    "b": 0
-   },
-   "2": {
-    "j": 5120000,
-    "b": 0
-   },
-   "3": {
-    "j": 7540000,
-    "b": 0
-   },
-   "5": {
-    "j": 12440000,
-    "b": 0
-   },
-   "10": {
-    "j": 24600000,
-    "b": 0
-   },
-   "0.5": {
-    "j": 1440000,
-    "b": 0
-   }
-  },
-  "info": {
-   "ver": 1796006518183,
-   "upd": 1796006516524,
-   "tgl": "2026-11-30",
-   "judul": "Harga Antam 2026 - safehaven.assets",
-   "merek": "Antam",
-   "kolom": "j",
-   "catatan": "Stok Terbatas - COD only (Yadan bin Yadin)",
-   "rows": [
-    {
-     "g": 0.5,
-     "j": 1440000,
-     "b": 0
-    },
-    {
-     "g": 1,
-     "j": 2650000,
-     "b": 0
-    },
-    {
-     "g": 2,
-     "j": 5120000,
-     "b": 0
-    },
-    {
-     "g": 3,
-     "j": 7540000,
-     "b": 0
-    },
-    {
-     "g": 5,
-     "j": 12440000,
-     "b": 0
-    },
-    {
-     "g": 10,
-     "j": 24600000,
-     "b": 0
-    }
-   ]
-  },
+  "jual": 2512000,
+  "buyback": 2150000,
+  "manual": false,
+  "tabel": null,
+  "info": null,
   "testi": [],
   "testiKirim": null,
   "agenda": [],
@@ -84,18 +19,18 @@
    "tg": "https://t.me/safehavenassets1",
    "web": "https://safehaven-assets.github.io/safehavenasset/harga.html"
   },
-  "margin": 0,
+  "margin": 15000,
   "potBb": 0
  },
  "antam": {
-  "tgl": "2026-11-30",
-  "jam": "09.32",
-  "beli": 2519000,
-  "bb": 2188000,
-  "prevBeli": 2514000,
-  "prevBb": 2171000,
-  "spotRef": 2181755.105039655,
-  "xauRef": 3693.52002,
+  "tgl": "2026-12-01",
+  "jam": "11.00",
+  "beli": 2497000,
+  "bb": 2150000,
+  "prevBeli": 2519000,
+  "prevBb": 2188000,
+  "spotRef": 2166148.4217469017,
+  "xauRef": 3663.27002,
   "offset": {
    "1": 0,
    "2": -60000,
@@ -113,7 +48,7 @@
   "beta": {
    "b": 0.5,
    "bb": 0.5,
-   "n": 5
+   "n": 6
   },
   "riwayat": [
    {
@@ -157,6 +92,12 @@
     "beli": 2519000,
     "bb": 2188000,
     "spot": 2181755
+   },
+   {
+    "tgl": "2026-12-01",
+    "beli": 2497000,
+    "bb": 2150000,
+    "spot": 2166148
    }
   ]
  }
