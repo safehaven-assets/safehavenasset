@@ -1,12 +1,12 @@
 {
  "versi": 1,
- "diterbitkan": "2026-12-17T00:47:24.275Z",
+ "diterbitkan": "2026-12-17T01:43:58.029Z",
  "sumber": "aplikasi",
  "toko": {
   "nama": "@safehaven.assets",
   "wa": "6285716522215",
   "tampil": true,
-  "jual": 2630000,
+  "jual": 2610000,
   "buyback": 2186000,
   "manual": true,
   "tabel": {
