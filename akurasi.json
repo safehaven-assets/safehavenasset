@@ -175,12 +175,20 @@
    "actual": 2458000,
    "tepat": true,
    "err": 16000
+  },
+  {
+   "tgl": "2026-12-18",
+   "ref": 2458000,
+   "pred": 2473000,
+   "actual": 2473000,
+   "tepat": true,
+   "err": 0
   }
  ],
  "ringkasan": {
   "n": 20,
   "tepat": 15,
-  "rataErr": 15000
+  "rataErr": 12000
  },
- "diperbarui": "2026-12-17T00:47:41.780Z"
+ "diperbarui": "2026-12-18T01:53:20.045Z"
 }
