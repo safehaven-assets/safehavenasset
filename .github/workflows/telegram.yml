@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: write    # memesan workflow video edukasi (edukasi.yml)
   contents: write   # menyimpan harga dari perintah /antam & catatan akurasi
   pages: write      # meminta GitHub Pages membangun ulang halaman publik
 
@@ -59,6 +60,13 @@ jobs:
           GLOBAL_MENIT: ${{ vars.GLOBAL_MENIT }}
           KONTEN: ${{ vars.KONTEN }}
           VIDEO: ${{ vars.VIDEO }}
+          EDU_JAM: ${{ vars.EDU_JAM }}
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          TTS_SUARA: ${{ vars.TTS_SUARA }}
+          EDU_TEMPO: ${{ vars.EDU_TEMPO }}
+          EDU_MENIT: ${{ vars.EDU_MENIT }}
+          EDU_TERPISAH: ${{ vars.EDU_TERPISAH }}
+          GH_TOKEN: ${{ github.token }}
           PAGE_URL: ${{ vars.PAGE_URL }}
         run: node scripts/telegram.mjs
 

@@ -1,0 +1,64 @@
+name: Video Edukasi Emas safehaven.assets
+
+# Dipesan otomatis oleh bot utama (telegram.yml) pada jam EDU_JAM (bawaan 11.30 & 19.30 WIB, Senin–Sabtu).
+# Dibuat terpisah supaya render video panjang (1–10 menit) tidak menunda update harga tiap 10 menit.
+# Bisa juga dijalankan manual: Actions → Video Edukasi Emas → Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      mulai:
+        description: "Nomor naskah awal (0 = dari awal)"
+        required: false
+        default: "0"
+      menit:
+        description: "Perkiraan durasi video (menit, 0.5–10)"
+        required: false
+        default: "3"
+
+concurrency:
+  group: edukasi-emas
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Cache pembuat gambar
+        id: cv
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: canvas-ffmpeg-v2-${{ runner.os }}
+
+      - name: Pasang pembuat gambar
+        if: steps.cv.outputs.cache-hit != 'true'
+        run: npm install --no-save --no-package-lock --no-audit --no-fund @napi-rs/canvas@1 ffmpeg-static@5
+
+      - name: Buat & kirim video edukasi
+        env:
+          MODE: edukasi
+          EDU_MULAI: ${{ inputs.mulai }}
+          EDU_MENIT_RUN: ${{ inputs.menit }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
+          TELEGRAM_ADMIN: ${{ secrets.TELEGRAM_ADMIN }}
+          WHAPI_TOKEN: ${{ secrets.WHAPI_TOKEN }}
+          WA_CHANNEL: ${{ secrets.WA_CHANNEL }}
+          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          TTS_SUARA: ${{ vars.TTS_SUARA }}
+          EDU_TEMPO: ${{ vars.EDU_TEMPO }}
+          VIDEO: ${{ vars.VIDEO }}
+          MUSIK: ${{ vars.MUSIK }}
+          PAGE_URL: ${{ vars.PAGE_URL }}
+        run: node scripts/telegram.mjs
