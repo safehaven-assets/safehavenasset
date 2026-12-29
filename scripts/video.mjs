@@ -720,6 +720,69 @@ async function suaraTTS(teks, key, nama, tempo = 1) {
   while (off < buf.length - 8) { const id = buf.toString('ascii', off, off + 4), sz = buf.readUInt32LE(off + 4); if (id === 'data') { data = buf.subarray(off + 8, off + 8 + sz); break; } off += 8 + sz; }
   return new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + (data.length & ~1)));
 }
+// ---------- penyedia suara lain: Gemini (gratis, paling mudah) & ElevenLabs (berbayar) ----------
+const tidur = ms => new Promise(r => setTimeout(r, ms));
+function pcmDariWav(buf) { let off = 12, data = buf.subarray(44), sr = 24000;
+  while (off < buf.length - 8) { const id = buf.toString('ascii', off, off + 4), sz = buf.readUInt32LE(off + 4); if (id === 'fmt ') sr = buf.readUInt32LE(off + 12); if (id === 'data') { data = buf.subarray(off + 8, off + 8 + Math.min(sz, buf.length - off - 8)); break; } off += 8 + sz; }
+  return { pcm: new Int16Array(data.buffer.slice(data.byteOffset, data.byteOffset + (data.length & ~1))), sr }; }
+function resample(a, dari, ke = 44100) { if (dari === ke) return a; const n = Math.floor(a.length * ke / dari), o = new Int16Array(n);
+  for (let i = 0; i < n; i++) { const x = i * dari / ke, j = Math.floor(x), f = x - j; o[i] = (a[j] || 0) * (1 - f) + (a[j + 1] || 0) * f; } return o; }
+function rapikan(a, sr) { const th = 500, w = Math.floor(sr * 0.01), pk = (i, j) => { let m = 0; for (let k = i; k < j; k++) { const v = a[k] < 0 ? -a[k] : a[k]; if (v > m) m = v; } return m; }; let s0 = 0, s1 = a.length;   // buang hening di awal/akhir
+  while (s0 < a.length - w && pk(s0, s0 + w) < th) s0 += w; while (s1 > s0 + w && pk(s1 - w, s1) < th) s1 -= w;
+  return a.slice(Math.max(0, s0 - w * 4), Math.min(a.length, s1 + w * 6)); }
+function cariJeda(a, sr) { const w = Math.floor(sr * 0.02), e = []; for (let i = 0; i + w <= a.length; i += w) { let q = 0; for (let k = i; k < i + w; k++) q += a[k] * a[k]; e.push(Math.sqrt(q / w)); }
+  const th = Math.max(250, [...e].sort((x, y) => x - y)[Math.floor(e.length * 0.2)] * 2.2), J = []; let mulai = -1;
+  e.forEach((v, i) => { if (v < th) { if (mulai < 0) mulai = i; } else { if (mulai >= 0 && i - mulai >= 15) J.push({ a: mulai * w, b: i * w, len: i - mulai }); mulai = -1; } });
+  return J; }
+function potongAudio(a, sr, teks) {                                    // bagi audio satu potong per adegan, di jeda terpanjang
+  const n = teks.length; if (n === 1) return [a];
+  let J = cariJeda(a, sr).filter(j => j.a > sr * 0.3 && j.b < a.length - sr * 0.3);
+  let titik;
+  if (J.length >= n - 1) titik = J.sort((x, y) => y.len - x.len).slice(0, n - 1).sort((x, y) => x.a - y.a).map(j => Math.floor((j.a + j.b) / 2));
+  else { console.log(`Jeda suara hanya ${J.length}/${n - 1}, dipotong sebanding panjang teks`); const tot = teks.reduce((q, t) => q + t.length, 0); let c = 0; titik = teks.slice(0, -1).map(t => { c += t.length; return Math.floor(a.length * c / tot); }); }   // cadangan: sebanding panjang teks
+  const out = []; let p0 = 0; for (const t of [...titik, a.length]) { out.push(a.subarray(p0, t)); p0 = t; } return out;
+}
+async function suaraGemini(S, key, nama, tempo) {
+  const gaya = 'Narator video edukasi keuangan di media sosial: hangat, antusias, jelas, intonasi naik turun alami seperti orang bercerita' + (tempo < 0.95 ? ', berbicara agak pelan' : tempo > 1.05 ? ', berbicara agak cepat' : ', tempo sedang');
+  const teks = S.map(s => ucapan(s.suara)), hasil = new Array(S.length), grup = []; let g = [], len = 0;
+  teks.forEach((t, i) => { if (len + t.length > 2200 && g.length) { grup.push(g); g = []; len = 0; } g.push(i); len += t.length; }); if (g.length) grup.push(g);
+  for (const [gi, G] of grup.entries()) {
+    const isi = G.map(i => teks[i]).join(' <long pause> '), model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+    let b64 = null, err = '';
+    for (let coba = 0; coba < 3 && !b64; coba++) {
+      if (coba || gi) await tidur(coba ? 25000 : 21000);                 // kuota gratis: 3 permintaan/menit
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+        body: JSON.stringify({ model, input: [{ type: 'user_input', content: [{ type: 'text', text: isi, annotations: [{ type: 'speech_metadata', style: gaya }] }] }], response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice: nama }] } }) });
+      const j = await r.json().catch(() => ({}));
+      const cari = o => { if (!o || typeof o !== 'object') return null; if (o.type === 'audio' && o.data) return o.data; if (o.inlineData?.data) return o.inlineData.data; for (const v of Object.values(o)) { const f = cari(v); if (f) return f; } return null; };
+      b64 = cari(j); if (!b64) { err = r.status + ' ' + (j.error?.message || JSON.stringify(j).slice(0, 160)); if (r.status !== 429 && r.status < 500) break; }
+    }
+    if (!b64) throw new Error('Gemini: ' + err);
+    const buf = Buffer.from(b64, 'base64'); let { pcm, sr } = buf.toString('ascii', 0, 4) === 'RIFF' ? pcmDariWav(buf) : { pcm: new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + (buf.length & ~1))), sr: 24000 };
+    potongAudio(pcm, sr, G.map(i => teks[i])).forEach((pt, k) => { hasil[G[k]] = resample(rapikan(pt, sr), sr); });
+    if (process.env.DEBUG_SUARA) console.log('durasi potongan:', G.map(i => (hasil[i].length / 44100).toFixed(2) + '/' + (teks[i].length * 0.065).toFixed(2)).join(' '));
+  }
+  return hasil;
+}
+async function suaraEleven(teks, key, voice, tempo) {
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': key, 'content-type': 'application/json', accept: 'audio/mpeg' },
+    body: JSON.stringify({ text: teks, model_id: process.env.ELEVEN_MODEL || 'eleven_multilingual_v2', voice_settings: { stability: 0.4, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true, speed: Math.max(0.8, Math.min(1.2, tempo)) } }) });
+  if (!r.ok) throw new Error('ElevenLabs ' + r.status + ' ' + (await r.text()).slice(0, 160));
+  const mp3 = path.join(os.tmpdir(), `el-${process.pid}-${Math.random().toString(36).slice(2)}.mp3`); fs.writeFileSync(mp3, Buffer.from(await r.arrayBuffer()));
+  const out = spawnSync(ffmpegPath(), ['-loglevel', 'error', '-i', mp3, '-f', 's16le', '-ac', '1', '-ar', '44100', '-'], { maxBuffer: 1 << 28 }); fs.unlinkSync(mp3);
+  const b = out.stdout; return new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~1)));
+}
+// urutan: ElevenLabs → Gemini → Google Cloud TTS → tanpa suara
+async function ambilSuara(S, ctx, tempo) {
+  const paralel = async f => { const h = new Array(S.length); let i = 0; await Promise.all([0, 1, 2].map(async () => { while (i < S.length) { const k = i++; h[k] = await f(ucapan(S[k].suara)); } })); return h; };
+  const jalur = [];
+  if (ctx.elevenKey) jalur.push(['ElevenLabs', () => paralel(t => suaraEleven(t, ctx.elevenKey, ctx.elevenSuara || 'JBFqnCBsd6RMkjVDRZzb', tempo))]);
+  if (ctx.geminiKey) jalur.push(['Gemini', () => suaraGemini(S, ctx.geminiKey, ctx.geminiSuara || 'Charon', tempo)]);
+  if (ctx.ttsKey) jalur.push(['Google Cloud', () => paralel(t => suaraTTS(t, ctx.ttsKey, ctx.ttsSuara || 'id-ID-Chirp3-HD-Charon', tempo))]);
+  for (const [nama, f] of jalur) { try { const h = await f(); if (h.every(a => a && a.length)) { console.log('Suara narator:', nama); return h; } throw new Error('ada potongan suara kosong'); }
+    catch (e) { console.log(`Suara ${nama} gagal: ${e.message}`); } }
+  if (jalur.length) console.log('Suara gagal, video tanpa suara'); return null;
+}
 function wavStereo(L, R) {
   const n = L.length, buf = Buffer.alloc(44 + n * 4);
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
@@ -731,9 +794,7 @@ export async function buatReels(ep, ctx) {
   CV = ctx.CV; LOGO = ctx.LOGO; FONT = ctx.FONT || FONT;
   const ff = ffmpegPath(); if (!CV || !ff) { console.log('Video edukasi dilewati: ffmpeg/canvas tidak ada'); return null; }
   const S = susun(ep), t0 = Date.now(), tempo = Math.max(0.7, Math.min(1.4, +ctx.tempo || 1)); let suara = null;
-  if (ctx.ttsKey) { try { suara = new Array(S.length); let i = 0;
-      await Promise.all([0, 1, 2, 3].map(async () => { while (i < S.length) { const k = i++; suara[k] = await suaraTTS(ucapan(S[k].suara), ctx.ttsKey, ctx.ttsSuara || 'id-ID-Chirp3-HD-Charon', tempo); } })); }
-    catch (e) { console.log('Suara gagal, video tanpa suara:', e.message); suara = null; } }
+  suara = await ambilSuara(S, ctx, tempo);
   let t = 0; S.forEach((s, i) => { const kata = String(s.suara).split(/\s+/).length;
     // dengan suara: durasi = panjang suara + jeda napas 1 dtk; tanpa suara: ±2,2 kata/detik (nyaman dibaca di HP) + waktu baca judul
     s.dur = suara ? Math.max(s.min, suara[i].length / 44100 + 0.3 + 1.0 / tempo) : s.jenis === 'adegan' ? Math.max(s.min, Math.min(13, (kata * 0.45 + 1.6) / tempo)) : s.min / Math.min(1, tempo); s.mulai = t; t += s.dur; });

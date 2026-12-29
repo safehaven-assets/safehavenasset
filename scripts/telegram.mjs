@@ -688,7 +688,8 @@ async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
   const ep = { id: topik.map(t => t.id).join('-').slice(0, 60), judul, topik, nama, wa };
   let v = null;
   if (CV && !/^(off|0|false)$/i.test(process.env.VIDEO || '')) { try { VMOD = VMOD || await import('./video.mjs');
-    v = await VMOD.buatReels(ep, { CV, LOGO, FONT, ttsKey: (process.env.GOOGLE_TTS_KEY || '').trim(), ttsSuara: (process.env.TTS_SUARA || '').trim() || 'id-ID-Chirp3-HD-Charon', tempo: +(process.env.EDU_TEMPO || '').replace(',', '.') || 1 }); }
+    v = await VMOD.buatReels(ep, { CV, LOGO, FONT, ttsKey: (process.env.GOOGLE_TTS_KEY || '').trim(), ttsSuara: (process.env.TTS_SUARA || '').trim() || 'id-ID-Chirp3-HD-Charon', tempo: +(process.env.EDU_TEMPO || '').replace(',', '.') || 1,
+      geminiKey: (process.env.GEMINI_API_KEY || '').trim(), geminiSuara: (process.env.GEMINI_SUARA || '').trim(), elevenKey: (process.env.ELEVENLABS_KEY || '').trim(), elevenSuara: (process.env.ELEVEN_SUARA || '').trim() }); }
     catch (e) { console.log('Video edukasi gagal:', e.message); } }
   const bersih = t => esc(String(t).replace(/\*/g, ''));
   const isi = topik.length > 1 ? 'Di video ini:\n' + topik.map((t, i) => `${i + 1}. ${bersih(t.judul)}`).join('\n')
