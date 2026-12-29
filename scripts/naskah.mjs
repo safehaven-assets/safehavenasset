@@ -8,7 +8,7 @@
 export const NASKAH = [
   { id: 'spread', judul: 'Kenapa emas baru dibeli langsung "rugi"?', adegan: [
     ['maskot:bingung', 'Baru beli emas, kok *langsung rugi?*', 'Banyak yang kaget: baru beli emas, dicek harga buyback-nya kok lebih rendah.'],
-    ['vs:Harga beli|Buyback', 'Ada *dua harga*', 'Emas punya harga beli dan harga buyback. Selisihnya disebut spread.'],
+    ['gedung:{bb}|{beli}', 'Ada *dua harga*', 'Emas punya harga beli dan harga buyback. Selisihnya disebut spread.'],
     ['angka', 'Selisih hari ini *{selisih}*', 'Hari ini selisih Antam sekitar {selisih} per gram, atau {persen} dari harga beli.'],
     ['grafik:naik', 'Untung kalau harga *naik melewati selisih*', 'Jadi emas baru untung setelah harganya naik melebihi selisih itu.'],
     ['kalender', 'Butuh *waktu*', 'Karena itu emas paling cocok untuk tabungan jangka menengah sampai panjang.'],

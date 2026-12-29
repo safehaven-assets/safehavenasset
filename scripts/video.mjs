@@ -362,6 +362,7 @@ export async function buatVideo(jenis, data, ctx) {
    Panggung 3D: lantai mengilap + pantulan, cahaya sorot, bokeh, maskot 3D "Si Emas",
    ilustrasi 3D per adegan, judul beranimasi, subtitle, musik + suara narator (opsional)
    ===================================================================== */
+let SK = 1;                                                           // 1 = 720p, 1.5 = 1080p (Full HD)
 const RW = 720, RH = 1280, RFPS = 24, KUNING = '#ffd34d', LANTAI = 905, EMAS = [236, 182, 58];
 const TEMA = [
   { l: ['#07061a', '#24124a', '#5a2a78'], c: [255, 196, 120], f: '#120a22' },
@@ -374,20 +375,20 @@ const rotZ = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [p[0] * 
 const rgb = (c, k = 1, a = 1) => `rgba(${c.map(v => Math.max(0, Math.min(255, Math.round(v * k)))).join(',')},${a})`;
 const LATAR = new Map();
 function lapisLatar(i) {
-  const k = i % TEMA.length; if (LATAR.has(k)) return LATAR.get(k);
-  const M = TEMA[k], c = CV.createCanvas(RW, RH), x = c.getContext('2d');
+  const k = i % TEMA.length, kunci = k + '@' + SK; if (LATAR.has(kunci)) return LATAR.get(kunci);
+  const M = TEMA[k], c = CV.createCanvas(Math.round(RW * SK), Math.round(RH * SK)), x = c.getContext('2d'); x.scale(SK, SK);
   const g = x.createLinearGradient(0, 0, 0, LANTAI); g.addColorStop(0, M.l[0]); g.addColorStop(0.6, M.l[1]); g.addColorStop(1, M.l[2]); x.fillStyle = g; x.fillRect(0, 0, RW, LANTAI);
-  const b = CV.createCanvas(RW, RH), y = b.getContext('2d');                          // kota jauh (buram)
+  const b = CV.createCanvas(Math.round(RW * SK), Math.round(RH * SK)), y = b.getContext('2d'); y.scale(SK, SK);   // kota jauh (buram)
   for (let j = 0; j < 14; j++) { const bw = 50 + rnd(j + k * 31) * 70, bx = j * 55 - 30, bh = 150 + rnd(j * 3 + k) * 380, by = LANTAI - bh;
     y.fillStyle = 'rgba(0,0,0,.35)'; y.fillRect(bx, by, bw, bh); y.fillStyle = rgb(M.c, 1, .35);
     for (let r = by + 14; r < LANTAI - 10; r += 24) for (let q = bx + 7; q < bx + bw - 9; q += 15) if (rnd(r * 7 + q + j) > 0.6) y.fillRect(q, r, 7, 10); }
-  x.filter = 'blur(4px)'; x.drawImage(b, 0, 0); x.filter = 'none';
+  x.filter = `blur(${4 * SK}px)`; x.drawImage(b, 0, 0, RW, RH); x.filter = 'none';
   y.clearRect(0, 0, RW, RH);                                                         // bokeh
   for (let j = 0; j < 46; j++) { const r = 8 + rnd(j + 7) * 34; y.fillStyle = rgb(M.c, 0.8 + rnd(j) * 0.4, 0.10 + rnd(j + 2) * 0.22); y.beginPath(); y.arc(rnd(j * 5) * RW, rnd(j * 9) * LANTAI * 0.95, r, 0, 7); y.fill(); }
-  x.filter = 'blur(10px)'; x.drawImage(b, 0, 0); x.filter = 'none';
+  x.filter = `blur(${10 * SK}px)`; x.drawImage(b, 0, 0, RW, RH); x.filter = 'none';
   const fl = x.createLinearGradient(0, LANTAI, 0, RH); fl.addColorStop(0, rgb(M.c, 0.25, 1)); fl.addColorStop(0.04, M.f); fl.addColorStop(1, '#000'); x.fillStyle = fl; x.fillRect(0, LANTAI, RW, RH - LANTAI);
   const h = x.createRadialGradient(RW / 2, LANTAI, 10, RW / 2, LANTAI, 420); h.addColorStop(0, rgb(M.c, 1, .35)); h.addColorStop(1, rgb(M.c, 1, 0)); x.fillStyle = h; x.fillRect(0, LANTAI - 420, RW, 840);
-  LATAR.set(k, c); return c;
+  LATAR.set(kunci, c); return c;
 }
 function latar3D(x, t, i) {
   const M = TEMA[i % TEMA.length], z = 1.05 + 0.02 * Math.sin(t * 0.3);
@@ -419,10 +420,13 @@ function r3d(x, mesh, { X, Y, s, ry = 0, rx = 0.3, rz = 0, warna = EMAS, logam =
   for (const o of F) {
     const pts = o.f.map(i => pr(V[i])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1])) + 0.01;
     const dif = Math.max(0, dot(o.n, LUZ)), env = 0.5 + 0.5 * o.n[1], h = nrm([LUZ[0], LUZ[1], LUZ[2] - 1]), sp = Math.pow(Math.max(0, dot(o.n, h)), 30);
-    const k = 0.22 + 0.55 * dif + 0.3 * env * logam, g = x.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, rgb(warna, k * 1.25 + sp * 1.2)); g.addColorStop(0.32, rgb(warna, k * (1 + 0.5 * logam) + sp)); g.addColorStop(0.55, rgb(warna, k * 0.85)); g.addColorStop(1, rgb(warna, k * 0.6));
+    const k = 0.22 + 0.55 * dif + 0.3 * env * logam, xs = pts.reduce((q, p) => q + p[0], 0) / pts.length, mir = o.n[0] * 45, g = x.createLinearGradient(xs - mir, y0, xs + mir, y1);
+    if (logam >= 0.7) {                                               // logam: pantulan "studio" berlapis (sorot terang, pita gelap, pantulan lantai hangat)
+      const h0 = 0.08 + 0.1 * (0.5 + 0.5 * o.n[0]); g.addColorStop(0, rgb(warna, k * 1.3 + sp)); g.addColorStop(h0, rgb(warna, k * 1.85 + sp * 1.6)); g.addColorStop(h0 + 0.18, rgb(warna, k * 1.05));
+      g.addColorStop(0.5, rgb(warna, k * 0.5)); g.addColorStop(0.66, rgb(warna, k * 0.95)); g.addColorStop(0.82, rgb(warna, k * 1.2)); g.addColorStop(1, rgb(warna, k * 0.62)); }
+    else { g.addColorStop(0, rgb(warna, k * 1.25 + sp * 1.2)); g.addColorStop(0.32, rgb(warna, k * (1 + 0.5 * logam) + sp)); g.addColorStop(0.55, rgb(warna, k * 0.85)); g.addColorStop(1, rgb(warna, k * 0.6)); }
     x.beginPath(); pts.forEach(([a, b], j) => j ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fillStyle = g; x.fill();
-    x.strokeStyle = `rgba(255,240,205,${0.12 + 0.35 * dif})`; x.lineWidth = 1.3; x.stroke();
+    const fr = Math.pow(1 - Math.abs(o.n[2]), 2); x.strokeStyle = `rgba(255,240,205,${Math.min(0.75, 0.12 + 0.35 * dif + 0.35 * fr * logam)})`; x.lineWidth = 1.3 + fr; x.stroke();
   }
   x.restore(); return { pr, V, F, vis: f => F.some(o => o.f === f) };
 }
@@ -529,6 +533,7 @@ function ingot3D(x, X, Y, s, ry, rx = 0.45, a = 1) {
 }
 // ---------- ilustrasi 3D per adegan (bergerak bebas; digambar di lapisan sendiri, lantai memantulkannya) ----------
 const ILUS = {
+  gedung: (x, t, a, T0) => gedung(x, t, a, T0),
   maskot: (x, t, a, T0, seed) => aksiMaskot(x, t, RW / 2, 700, 150, T0, a || 'senang', seed % 2 ? 1 : -1),
   tumpuk: (x, t, a) => { const n = Math.max(1, Math.min(10, +a || 3)), rows = []; let sisa = n, w = Math.min(4, Math.ceil(Math.sqrt(n * 2)));
     while (sisa > 0) { const k = Math.min(w, sisa); rows.push(k); sisa -= k; w = Math.max(1, w - 1); }
@@ -538,23 +543,34 @@ const ILUS = {
       const land = t - (t0 + 0.7 * 0.36); if (r === 0) debu(x, X, land, 0.9); if (land > 0 && land < 0.08) guncang(7 - r);
       ingot3D(x, X, Y, s, 0.25 + Math.sin(t * 0.6 + idx) * 0.08 + (1 - eOut(d)) * 3, 0.5); } });
     const selesai = 0.15 + idx * 0.22 + 0.7; ledak(x, RW / 2, LANTAI - rows.length * s * 0.6, t - selesai, 22, 260); if (t > selesai) kilau(x, RW / 2, LANTAI - rows.length * s * 0.6, t, 8, s * 3); },
-  grafik: (x, t, a) => { const tipe = a || 'naik', cx = RW / 2 + 15, by = LANTAI - 60, s = 100 * (0.7 + 0.3 * eBack(prog(t, 0, 0.6))), ry = -0.85 + eOut(prog(t, 0, 3.2)) * 0.55 + Math.sin(t * 0.35) * 0.05, rx = 0.32 - eOut(prog(t, 0, 3)) * 0.08;
-    const pr = p => { const q = rotX(rotY(p, ry), rx), f = CAM / (q[2] + CAM); return [cx + q[0] * s * f, by - q[1] * s * f, q[2]]; };
-    r3d(x, KOTAK(-2.9, 2.9, -0.12, 0, -0.9, 0.9), { X: cx, Y: by, s, ry, rx, warna: [85, 92, 120], logam: 0.6 });
-    const n = 26, col = tipe === 'turun' ? [255, 95, 80] : tipe === 'naik' ? [80, 230, 140] : [255, 205, 80];
-    const val = i => { const u = i / (n - 1); return 0.25 + 2.0 * (tipe === 'naik' ? u * 0.85 + 0.15 * Math.sin(u * 14) * 0.5 : tipe === 'turun' ? (1 - u) * 0.85 + 0.15 * Math.sin(u * 13) * 0.5 : 0.5 + 0.35 * Math.sin(u * 10)) + rnd(i) * 0.12; };
-    const pk = eOut(prog(t, 0.3, 2.4)) * (n - 1), k = Math.floor(pk) + 1, X = i => -2.6 + 5.2 * i / (n - 1), d = 0.14;
-    x.save(); x.strokeStyle = 'rgba(255,255,255,.08)'; x.lineWidth = 1; for (let g = 0.5; g < 2.6; g += 0.5) { const A = pr([-2.7, g, 0.2]), B = pr([2.7, g, 0.2]); x.beginPath(); x.moveTo(A[0], A[1]); x.lineTo(B[0], B[1]); x.stroke(); } x.restore();
-    const ujung = i => i < k - 1 ? [X(i + 1), val(i + 1)] : [X(i) + (X(i + 1) - X(i)) * (pk - Math.floor(pk)), val(i) + (val(i + 1) - val(i)) * (pk - Math.floor(pk))];
-    for (let i = 0; i < Math.min(k, n - 1); i++) { const a0 = [X(i), val(i)], a1 = ujung(i);
-      const dpn = [pr([a0[0], a0[1], -d]), pr([a1[0], a1[1], -d]), pr([a1[0], 0, -d]), pr([a0[0], 0, -d])], atas = [pr([a0[0], a0[1], -d]), pr([a1[0], a1[1], -d]), pr([a1[0], a1[1], d]), pr([a0[0], a0[1], d])];
-      const g = x.createLinearGradient(0, Math.min(dpn[0][1], dpn[1][1]), 0, dpn[2][1]); g.addColorStop(0, rgb(col, 0.9, 0.75)); g.addColorStop(1, rgb(col, 0.4, 0.08));
-      x.beginPath(); dpn.forEach((p, j) => j ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fillStyle = g; x.fill();
-      x.beginPath(); atas.forEach((p, j) => j ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); x.fillStyle = rgb(col, 1.25); x.fill(); }
-    const u = ujung(Math.min(k, n - 1) - 1), e = pr([u[0], u[1], 0]); x.save(); x.shadowColor = rgb(col); x.shadowBlur = 30; bola(x, e[0], e[1], 12, col); x.restore();
-    koin3D(x, e[0], e[1] - 62 - Math.abs(Math.sin(t * 6)) * 14, 34, t * 6, 0.15);                  // koin "menunggangi" ujung grafik
-    const tA = 2.75; if (tipe !== 'zigzag' && t > tA) { const q = eBack(prog(t, tA, 0.5)); ledak(x, e[0], e[1] - 90, t - tA, 16, 160); x.save(); x.translate(e[0], e[1] - 130); x.scale(q || 0.01, q || 0.01); x.fillStyle = rgb(col, 1.1); x.beginPath();
-      if (tipe === 'naik') { x.moveTo(0, -34); x.lineTo(30, 14); x.lineTo(-30, 14); } else { x.moveTo(0, 34); x.lineTo(30, -14); x.lineTo(-30, -14); } x.closePath(); x.fill(); x.restore(); } },
+  grafik: (x, t, a) => {                                              // grafik candlestick 3D di atas panggung kaca
+    const tipe = a || 'naik', cx = RW / 2, by = LANTAI - 70, s = 110 * (0.75 + 0.25 * eBack(prog(t, 0, 0.6))), ry = -0.42 + eOut(prog(t, 0, 3.6)) * 0.3 + Math.sin(t * 0.4) * 0.03, rx = 0.34 - eOut(prog(t, 0, 3)) * 0.08;
+    const pr = p => { const q = rotX(rotY(p, ry), rx), f = CAM / (q[2] + CAM); return [cx + q[0] * s * f, by - q[1] * s * f, q[2]]; }, garis = (A, B) => { const p = pr(A), q = pr(B); x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke(); };
+    r3d(x, KOTAK(-3.1, 3.1, -0.12, 0, -1.05, 1.05), { X: cx, Y: by, s, ry, rx, warna: [38, 44, 68], logam: 0.9 });
+    x.save(); x.globalCompositeOperation = 'lighter'; x.lineWidth = 1; x.strokeStyle = 'rgba(120,200,255,.16)';
+    for (let g = -2.8; g <= 2.81; g += 0.4) garis([g, 0.003, -1], [g, 0.003, 1]); for (let z = -0.9; z <= 0.91; z += 0.3) garis([-3, 0.003, z], [3, 0.003, z]);
+    x.strokeStyle = 'rgba(255,255,255,.07)'; for (let g = 0.6; g < 2.8; g += 0.55) garis([-3, g, 0.9], [3, g, 0.9]); x.restore();
+    const n = 14, C = []; let v = tipe === 'turun' ? 2.2 : tipe === 'naik' ? 0.6 : 1.4;
+    for (let i = 0; i < n; i++) { const tr = tipe === 'naik' ? 0.13 : tipe === 'turun' ? -0.12 : Math.sin(i * 1.1) * 0.22, o = v, c = Math.max(0.25, Math.min(2.6, v + tr + (rnd(i * 5) - 0.5) * 0.35));
+      C.push({ i, X: -2.65 + 5.3 * i / (n - 1), o, c, h: Math.max(o, c) + 0.06 + rnd(i) * 0.18, l: Math.max(0.05, Math.min(o, c) - 0.06 - rnd(i + 3) * 0.18) }); v = c; }
+    const pk = eOut(prog(t, 0.3, 2.8)) * n, tampak = C.filter(k => k.i < pk);
+    tampak.map(k => ({ ...k, z: pr([k.X, 0, 0])[2] })).sort((p, q) => q.z - p.z).forEach(k => { const tumbuh = Math.min(1, pk - k.i), naik = k.c >= k.o, col = naik ? [60, 225, 140] : [255, 82, 92];
+      const lo = Math.min(k.o, k.c), hi = lo + (Math.max(k.o, k.c) - lo + 0.03) * Math.max(0.02, eBack(tumbuh));
+      x.save(); x.shadowColor = rgb(col, 1, 0.8); x.shadowBlur = 16; x.strokeStyle = rgb(col, 1.2); x.lineWidth = 2.5; garis([k.X, k.l, 0], [k.X, k.l + (k.h - k.l) * eOut(tumbuh), 0]); x.restore();
+      r3d(x, KOTAK(k.X - 0.17, k.X + 0.17, lo, hi, -0.17, 0.17), { X: cx, Y: by, s, ry, rx, warna: col, logam: 0.55 }); });
+    const ma = tampak.map(k => pr([k.X, k.c + 0.32, 0]));                 // garis harga bercahaya
+    if (ma.length > 1) { const dasar = tampak.map(k => pr([k.X, 0.01, 0])), top = Math.min(...ma.map(p => p[1])), ar = x.createLinearGradient(0, top, 0, dasar[0][1]);
+      ar.addColorStop(0, 'rgba(255,200,80,.30)'); ar.addColorStop(1, 'rgba(255,200,80,0)'); x.save(); x.globalCompositeOperation = 'lighter'; x.beginPath(); ma.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]));
+      [...dasar].reverse().forEach(p => x.lineTo(p[0], p[1])); x.closePath(); x.fillStyle = ar; x.fill(); x.restore();
+      const y0 = C[0].c + 0.32, A = pr([-2.9, y0, 0]), B = pr([2.9, y0, 0]), q = eOut(prog(t, 0.6, 0.8)); x.save(); x.setLineDash([12, 10]); x.lineDashOffset = -t * 30; x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 2;
+      x.beginPath(); x.moveTo(A[0], A[1]); x.lineTo(A[0] + (B[0] - A[0]) * q, A[1] + (B[1] - A[1]) * q); x.stroke(); x.setLineDash([]); if (q > 0.5) { rrect(x, A[0] - 4, A[1] - 34, 92, 28, 14); x.fillStyle = 'rgba(255,255,255,.85)'; x.fill(); x.font = `18px ${JFONT}`; x.textAlign = 'center'; x.fillStyle = '#222'; x.fillText('HARGA AWAL', A[0] + 42, A[1] - 13); } x.restore(); }
+    if (ma.length > 1) { x.save(); x.globalCompositeOperation = 'lighter'; for (const [w, al] of [[12, 0.15], [5, 0.9]]) { x.strokeStyle = `rgba(255,205,90,${al})`; x.lineWidth = w; x.lineJoin = 'round'; x.beginPath();
+        ma.forEach((p, i) => { if (!i) x.moveTo(p[0], p[1]); else { const q = ma[i - 1]; x.quadraticCurveTo(q[0], q[1], (q[0] + p[0]) / 2, (q[1] + p[1]) / 2); } }); x.lineTo(ma.at(-1)[0], ma.at(-1)[1]); x.stroke(); } x.restore(); }
+    const e = ma.at(-1) || pr([-2.65, 1, 0]); koin3D(x, e[0], e[1] - 58 - Math.abs(Math.sin(t * 6)) * 12, 32, t * 6, 0.15);
+    for (let i = 0; i < 10; i++) { const f = ((t * 0.5 + rnd(i)) % 1), up = tipe !== 'turun', px = cx - 250 + rnd(i * 3) * 500, py = by - (up ? f : 1 - f) * 380; x.fillStyle = up ? `rgba(90,240,150,${0.5 * (1 - Math.abs(f - 0.5) * 2)})` : `rgba(255,90,90,${0.5 * (1 - Math.abs(f - 0.5) * 2)})`; x.beginPath(); x.arc(px, py, 3, 0, 7); x.fill(); }
+    const tA = 3.1; if (tipe !== 'zigzag' && t > tA) { const q = eBack(prog(t, tA, 0.5)), up = tipe === 'naik', col = up ? '#2fd07a' : '#ff5560'; ledak(x, e[0], e[1] - 90, t - tA, 16, 150);
+      if (q > 0.01) { x.save(); x.translate(e[0] - 10, e[1] - 140); x.scale(q, q); x.shadowColor = col; x.shadowBlur = 20; rrect(x, -62, -26, 124, 46, 23); x.fillStyle = col; x.fill(); x.shadowColor = 'transparent';
+        x.fillStyle = '#fff'; x.beginPath(); if (up) { x.moveTo(-42, 6); x.lineTo(-30, -12); x.lineTo(-18, 6); } else { x.moveTo(-42, -10); x.lineTo(-30, 8); x.lineTo(-18, -10); } x.closePath(); x.fill(); T(x, up ? 'NAIK' : 'TURUN', 14, 8, 22, '#fff', 'center', 'bold'); x.restore(); } } },
   vs: (x, t, a) => { const [A, B] = String(a || 'A|B').split('|');
     [[A, 190, -1], [B, 530, 1]].forEach(([lab, X, d], i) => { const t0 = 0.1 + i * 0.3, naik = eOut(prog(t, t0, 0.6)), py = (1 - naik) * 180;
       bayang(x, X, 150 * naik); r3d(x, KOTAK(-1.2, 1.2, -0.5, 0.5, -0.8, 0.8), { X, Y: LANTAI - 55 + py, s: 100, ry: d * -0.35 + Math.sin(t * 0.8 + i) * 0.08, rx: 0.3, warna: i ? [60, 70, 110] : [110, 60, 70], logam: 0.5, alpha: naik });
@@ -615,20 +631,66 @@ const ILUS = {
       if (d < 0) { if (dj > 0) ingot3D(x, 0, 140 - (1 - eBounce(dj)) * 500, 38, 0.4 + t * 0.3 + (1 - dj) * 6, 0.5); ledak(x, 0, 120, l, 14, 120); }
       else { r3d(x, KOTAK(-0.7, 0.7, -0.5, 0.5, -0.5, 0.5), { X: 0, Y: 138, s: 42, ry: 0.4, rx: 0.3, warna: [80, 85, 100], logam: 0.7 }); T(x, '31,1 g', 0, 98, 26, '#fff', 'center', 'bold'); }
       x.restore(); } x.restore(); },
-  angka: (x, t, a) => { const X = RW / 2, d = prog(t, 0, 0.9), Y = LANTAI - 240 - (1 - eBounce(d)) * 700 + (d >= 1 ? Math.sin(t * 2) * 10 : 0); bayang(x, X, 200 * d);
+  angka: (x, t, a, T0, seed, seg) => { const X = RW / 2, d = prog(t, 0, 0.9), Y = LANTAI - 330 - (1 - eBounce(d)) * 700 + (d >= 1 ? Math.sin(t * 2) * 10 : 0);
     if (t > 0.33 && t < 0.38) guncang(9); x.save(); x.globalCompositeOperation = 'lighter'; const g = x.createRadialGradient(X, Y, 20, X, Y, 300); g.addColorStop(0, `rgba(255,210,100,${0.35 * d})`); g.addColorStop(1, 'rgba(255,210,100,0)'); x.fillStyle = g; x.fillRect(X - 300, Y - 300, 600, 600); x.restore();
-    koin3D(x, X, Y, 165, (1 - eOut(prog(t, 0, 1.6))) * 25 + t * 1.2, 0.1); ledak(x, X, Y, t - 0.33, 24, 280); kilau(x, X, Y, t, 8, 240); },
+    koin3D(x, X, Y, 120, (1 - eOut(prog(t, 0, 1.6))) * 25 + t * 1.2, 0.1); ledak(x, X, Y, t - 0.33, 24, 260); kilau(x, X, Y, t, 8, 200);
+    const m = String(seg?.judul || '').replace(/\*/g, '').match(/(Rp\s?)?([\d.]+(?:,\d+)?)\s*(%|gram|gr)?/i);           // angka di judul → papan angka bergulir
+    if (m && /\d/.test(m[2])) { const nil = +m[2].replace(/\./g, '').replace(',', '.'), des = (m[2].split(',')[1] || '').length, q = eOut(prog(t, 0.5, 1.3)), v = nil * q;
+      const teks = (m[1] ? 'Rp' : '') + v.toLocaleString('id-ID', { minimumFractionDigits: des, maximumFractionDigits: des }) + (m[3] ? (m[3] === '%' ? '%' : ' ' + m[3]) : ''), pq = eBack(prog(t, 0.4, 0.5));
+      if (pq > 0.01) { x.save(); x.translate(X, LANTAI - 95); x.scale(pq, pq); x.shadowColor = 'rgba(255,200,80,.6)'; x.shadowBlur = 30; rrect(x, -260, -62, 520, 112, 26);
+        const gl = x.createLinearGradient(0, -62, 0, 50); gl.addColorStop(0, 'rgba(255,255,255,.22)'); gl.addColorStop(1, 'rgba(255,255,255,.05)'); x.fillStyle = gl; x.fill(); x.shadowColor = 'transparent'; x.lineWidth = 3; x.strokeStyle = 'rgba(255,214,110,.9)'; x.stroke();
+        let fz = 78; x.font = `${fz}px ${JFONT}`; while (x.measureText(teks).width > 480 && fz > 40) { fz -= 4; x.font = `${fz}px ${JFONT}`; }
+        const gg = x.createLinearGradient(0, -40, 0, 30); gg.addColorStop(0, '#fff6c8'); gg.addColorStop(0.5, '#ffd34d'); gg.addColorStop(1, '#e0961a'); x.textAlign = 'center'; x.lineWidth = 8; x.strokeStyle = 'rgba(40,20,5,.85)'; x.strokeText(teks, 0, fz * 0.36); x.fillStyle = gg; x.fillText(teks, 0, fz * 0.36); x.restore(); } } },
 };
+// "Gedung harga": tiap lantai = level harga, kamera naik ke lantai harga beli lalu turun ke lantai buyback
+const angkaRp = v => +String(v || '').replace(/[^\d]/g, '') || 0, jt = v => 'Rp' + (v / 1e6).toFixed(2).replace('.', ',').replace(/0$/, '') + ' JT';
+function gedung(x, t, a, T0) {
+  const [A, B] = String(a || '').split('|'); let lo = angkaRp(A), hi = angkaRp(B); if (!lo || !hi || lo >= hi) { lo = 2.2e6; hi = 2.5e6; }
+  const nL = 9, step = (hi - lo) / 4, harga = i => lo - step * 2 + step * i, iLo = 2, iHi = 6, LT = 175, bx = 110, bw = 500, baseY = 1180;
+  const yL = i => baseY - (i + 1) * LT;                                     // y atas lantai i
+  const fokus = t < 1.3 ? null : t < 3.6 ? iHi : iLo, f0 = eOut(prog(t, 1.3, 1)), f1 = eOut(prog(t, 3.6, 1.1));
+  const camY = (() => { const yh = yL(iHi) + LT / 2, yl = yL(iLo) + LT / 2, mid = 700; if (t < 1.3) return 0; const target = t < 3.6 ? yh : yh + (yl - yh) * f1; return (mid - target) * (t < 3.6 ? f0 : 1); })();
+  const z = 1 + 0.45 * (t < 1.3 ? 0 : t < 3.6 ? f0 : 1) - 0.1 * eOut(prog(t, 1.3, 0.4)) * (1 - f0);
+  const g = x.createLinearGradient(0, 0, 0, RH); g.addColorStop(0, '#0b0820'); g.addColorStop(0.6, '#2a1650'); g.addColorStop(1, '#4a2a6a'); x.fillStyle = g; x.fillRect(-50, -50, RW + 100, RH + 100);
+  bola(x, 600, 150, 40, [255, 240, 200], 0.9); for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(255,255,255,${0.3 + 0.4 * Math.sin(t * 2 + i)})`; x.fillRect(rnd(i) * RW, rnd(i + 9) * 500, 2, 2); }
+  x.save(); x.translate(RW / 2, 640); x.scale(z, z); x.translate(-RW / 2, -640 + camY / z);
+  for (const [dx, h, w] of [[-260, 900, 160], [560, 1000, 180], [-60, 1200, 90]]) { x.fillStyle = '#1a1030'; x.fillRect(dx, baseY - h, w, h); }   // gedung latar
+  const sisi = x.createLinearGradient(bx + bw, 0, bx + bw + 60, 0); sisi.addColorStop(0, '#5a3a6e'); sisi.addColorStop(1, '#2c1a3c'); x.fillStyle = sisi;
+  x.beginPath(); x.moveTo(bx + bw, yL(nL - 1) - 30); x.lineTo(bx + bw + 60, yL(nL - 1) - 10); x.lineTo(bx + bw + 60, baseY); x.lineTo(bx + bw, baseY); x.closePath(); x.fill();
+  const fasad = x.createLinearGradient(bx, 0, bx + bw, 0); fasad.addColorStop(0, '#e9d7c0'); fasad.addColorStop(1, '#c9b096'); x.fillStyle = fasad; x.fillRect(bx, yL(nL - 1) - 30, bw, baseY - yL(nL - 1) + 30);
+  for (let i = 0; i < nL; i++) { const y = yL(i), on = (i === iHi && fokus === iHi) || (i === iLo && fokus === iLo), pr = harga(i);
+    x.fillStyle = '#b39478'; x.fillRect(bx - 8, y + LT - 12, bw + 16, 12);
+    for (let w = 0; w < 2; w++) { const wx = bx + 150 + w * 175, wy = y + 22, ww = 150, wh = LT - 46, terang = on || rnd(i * 7 + w) > 0.35;
+      const kaca = x.createLinearGradient(0, wy, 0, wy + wh); kaca.addColorStop(0, terang ? (on ? '#ffe9a8' : '#ffcf8a') : '#3a3150'); kaca.addColorStop(1, terang ? (on ? '#f3a83a' : '#d98b4a') : '#241c35');
+      x.fillStyle = '#6b4a2e'; x.fillRect(wx - 7, wy - 7, ww + 14, wh + 14); x.fillStyle = kaca; x.fillRect(wx, wy, ww, wh);
+      if (terang) { const mood = i >= iHi ? 'kaget' : i <= iLo ? 'sedih' : ['senang', 'bingung', 'senang', 'bangga'][(i + w) % 4];
+        x.save(); x.beginPath(); x.rect(wx, wy, ww, wh); x.clip(); maskot3D(x, wx + ww / 2 + Math.sin(T0 * 1.3 + i + w) * 10, wy + wh - 32, 30, T0 + i * 0.7 + w, mood); x.restore(); }
+      x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(wx + 8, wy + 6, 10, wh - 12); x.fillStyle = '#6b4a2e'; x.fillRect(wx + ww / 2 - 3, wy, 6, wh); }
+    const lab = jt(pr), tag = i === iHi ? 'HARGA BELI' : i === iLo ? 'BUYBACK' : '';
+    x.save(); x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 8; rrect(x, bx + 12, y + 40, 120, 38, 8); x.fillStyle = on ? (i === iHi ? '#ffcf3a' : '#5ab0ff') : '#ffffff'; x.fill(); x.restore();
+    x.font = `22px ${JFONT}`; x.textAlign = 'center'; x.fillStyle = '#2a1a05'; x.fillText(lab, bx + 72, y + 67);
+    if (tag) { const q = on ? eBack(prog(t, i === iHi ? 1.8 : 4.1, 0.4)) : 0; if (q > 0.01) { x.save(); x.translate(bx + bw / 2, y - 14); x.scale(q, q); x.shadowColor = i === iHi ? '#ffcf3a' : '#5ab0ff'; x.shadowBlur = 24;
+      rrect(x, -150, -30, 300, 56, 14); x.fillStyle = i === iHi ? '#ffcf3a' : '#3d8ef0'; x.fill(); x.shadowColor = 'transparent'; x.font = `30px ${JFONT}`; x.fillStyle = i === iHi ? '#2a1a05' : '#fff'; x.textAlign = 'center';
+      x.fillText(tag + ' ' + jt(i === iHi ? hi : lo), 0, 10); x.restore(); } } }
+  x.fillStyle = '#3a2a2a'; x.fillRect(-100, baseY, RW + 200, 300);
+  if (t > 3.9) { const yh = yL(iHi) + LT / 2, yl = yL(iLo) + LT / 2, p = eOut(prog(t, 3.9, 0.8)); x.save(); x.strokeStyle = '#ff5a5a'; x.lineWidth = 8; x.setLineDash([16, 10]); x.beginPath(); x.moveTo(bx + bw + 30, yh); x.lineTo(bx + bw + 30, yh + (yl - yh) * p); x.stroke(); x.setLineDash([]);
+    if (p > 0.9) { x.fillStyle = '#ff5a5a'; x.beginPath(); x.moveTo(bx + bw + 10, yl - 20); x.lineTo(bx + bw + 50, yl - 20); x.lineTo(bx + bw + 30, yl + 6); x.closePath(); x.fill(); } x.restore(); }
+  x.restore();
+}
 // judul: kata per kata "meletup" masuk, kata kunci berkilau
+const JFONT = '"Anton", "DejaVu Sans", sans-serif';
 function judulAnim(x, teks, cx, y, sz, maxW, lt, t, mulai = 0.05) {
+  sz = Math.round(sz * 1.22); teks = String(teks).toUpperCase();
   const kata = []; String(teks).split(/(\*[^*]+\*)/).filter(Boolean).forEach(s => { const on = s.startsWith('*'); s.replace(/\*/g, '').split(/\s+/).filter(Boolean).forEach(w => kata.push({ w, on })); });
-  x.font = `bold ${sz}px ${FONT}`; const sp = x.measureText(' ').width, baris = [[]]; let lw = 0;
+  kata.forEach(k => { if (/\d/.test(k.w)) k.on = true; });               // angka selalu disorot kuning
+  x.font = `${sz}px ${JFONT}`; const sp = x.measureText(' ').width, baris = [[]]; let lw = 0;
   for (const k of kata) { const ww = x.measureText(k.w).width; if (lw + ww > maxW && baris.at(-1).length) { baris.push([]); lw = 0; } baris.at(-1).push({ ...k, ww }); lw += ww + sp; }
   let n = 0; y += Math.sin(t * 1.5) * 4;
   baris.forEach((b, bi) => { const tot = b.reduce((a, k) => a + k.ww + sp, -sp); let X = cx - tot / 2; const Y = y + (bi - (baris.length - 1) / 2) * sz * 1.12 + sz * 0.35;
     for (const k of b) { const i = n++, wp = prog(lt, mulai + i * 0.07, 0.4), s = eBack(wp); if (wp > 0) {
         const mx = X + k.ww / 2, puls = k.on ? 1 + 0.045 * Math.sin(t * 4 + i) : 1; x.save(); x.translate(mx, Y - sz * 0.35 - (1 - eOut(wp)) * 40); x.rotate((1 - wp) * (rnd(i + 3) - 0.5) * 0.9); x.scale(s * puls, s * puls);
-        x.font = `bold ${sz}px ${FONT}`; x.textAlign = 'center'; x.lineJoin = 'round'; x.lineWidth = sz * 0.16; x.strokeStyle = 'rgba(15,6,25,.9)'; x.strokeText(k.w, 0, sz * 0.35 + 4); x.strokeText(k.w, 0, sz * 0.35);
+        x.font = `${sz}px ${JFONT}`; x.textAlign = 'center'; x.lineJoin = 'round'; x.fillStyle = 'rgba(20,8,30,.85)'; x.fillText(k.w, 4, sz * 0.35 + 7);
+        x.lineWidth = sz * 0.14; x.strokeStyle = 'rgba(15,6,25,.95)'; x.strokeText(k.w, 0, sz * 0.35);
         if (k.on) { const pos = ((t * 0.5 + i * 0.13) % 1.8) - 0.4, g = x.createLinearGradient(-k.ww / 2, 0, k.ww / 2, 0); g.addColorStop(0, KUNING);
           if (pos > 0.05 && pos < 0.95) { g.addColorStop(pos - 0.05, KUNING); g.addColorStop(pos, '#fffbe0'); g.addColorStop(pos + 0.05, KUNING); } g.addColorStop(1, '#f0a820'); x.fillStyle = g; } else x.fillStyle = '#fff';
         x.fillText(k.w, 0, sz * 0.35); x.restore(); }
@@ -637,13 +699,22 @@ function judulAnim(x, teks, cx, y, sz, maxW, lt, t, mulai = 0.05) {
 // ---------- teks ----------
 function potong(teks) { const k = String(teks).split(/\s+/).filter(Boolean), out = []; let cur = [];       // subtitle per potongan ±10 kata
   for (const w of k) { cur.push(w); if (cur.length >= 10 || (/[.!?]$/.test(w) && cur.length >= 4)) { out.push(cur); cur = []; } } if (cur.length) out.push(cur); return out; }
+function potongKata(teks) {                                            // potongan 1–3 kata + bobot waktu tiap kata
+  const W = String(teks).replace(/\*/g, '').split(/\s+/).filter(Boolean).map(w => ({ w, b: w.replace(/[^\p{L}\p{N}]/gu, '').length + 1.5 + (/[,;:]$/.test(w) ? 3 : /[.!?]$/.test(w) ? 5 : 0) }));
+  const G = []; let g = [], ch = 0;
+  W.forEach(k => { g.push(k); ch += k.w.length; if (g.length >= 3 || ch >= 16 || /[,.;:!?]$/.test(k.w)) { G.push(g); g = []; ch = 0; } }); if (g.length) G.push(g);
+  return G;
+}
 function subtitle(x, teks, p) {
-  const P = potong(teks), tot = P.reduce((a, c) => a + c.length, 0), maju = clamp(p) * tot; let acc = 0, idx = 0;
-  for (; idx < P.length - 1; idx++) { if (maju < acc + P[idx].length) break; acc += P[idx].length; }
-  const kata = P[idx], tampil = Math.max(1, Math.min(kata.length, Math.ceil(maju - acc + 0.5))), L = wrap(x, kata.join(' '), 600, 34, 'bold'), y0 = 1075 - (L.length - 1) * 22;
-  x.save(); rrect(x, 40, y0 - 44, 640, L.length * 46 + 26, 20); x.fillStyle = 'rgba(0,0,0,.55)'; x.fill(); x.restore(); let n = 0;
-  L.forEach((l, i) => { const w = l.split(' '); x.font = `bold 34px ${FONT}`; let X = RW / 2 - x.measureText(l).width / 2;
-    w.forEach(k => { n++; const on = n === tampil, ada = n <= tampil; x.textAlign = 'left'; x.fillStyle = on ? KUNING : ada ? '#fff' : 'rgba(255,255,255,.35)'; x.fillText(k, X, y0 + i * 46); X += x.measureText(k + ' ').width; }); });
+  const G = potongKata(teks), tot = G.flat().reduce((q, k) => q + k.b, 0), maju = clamp(p) * tot; let acc = 0, gi = 0, ki = 0;
+  outer: for (gi = 0; gi < G.length; gi++) for (ki = 0; ki < G[gi].length; ki++) { if (maju < acc + G[gi][ki].b) break outer; acc += G[gi][ki].b; }
+  if (gi >= G.length) { gi = G.length - 1; ki = G[gi].length - 1; }
+  const g = G[gi], kal = g.map(k => k.w).join(' '); let sz = 46; x.font = `bold ${sz}px ${FONT}`; while (x.measureText(kal).width > 640 && sz > 30) { sz -= 2; x.font = `bold ${sz}px ${FONT}`; }
+  const pop = eBack(clamp((maju - g.slice(0, 0).length) >= 0 ? 1 : 0)), lebar = x.measureText(kal).width, sp = x.measureText(' ').width; let X = RW / 2 - lebar / 2; const Y = 1085;
+  x.save(); x.textAlign = 'left'; x.lineJoin = 'round';
+  g.forEach((k, i) => { const w = x.measureText(k.w).width, on = i === ki, sc = 1; x.save(); x.translate(X + w / 2, Y); x.scale(sc, sc);
+    x.lineWidth = sz * 0.2; x.strokeStyle = 'rgba(10,5,20,.92)'; x.strokeText(k.w, -w / 2, 0); x.fillStyle = on ? KUNING : i < ki ? '#ffffff' : 'rgba(255,255,255,.92)'; x.fillText(k.w, -w / 2, 0); x.restore(); X += w + sp; });
+  x.restore();
 }
 function pitaReels(x, d, prog0, bab) {
   x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, RH - 86, RW, 86); logo(x, 58, RH - 43, 54);
@@ -656,7 +727,7 @@ function ucapan(t) { return String(t).replace(/\*/g, '').replace(/XAUUSD/g, 'har
   .replace(/\/gr\b|\/gram/g, ' per gram').replace(/\bgr\b/g, 'gram').replace(/\bvs\b|\bVS\b/g, 'versus').replace(/&/g, 'dan').replace(/=/g, 'sama dengan').replace(/\s+/g, ' ').trim(); }
 // waktu minimum agar animasi tiap ilustrasi selesai diputar
 function minVisual(vis) { const [j, a] = String(vis).split(':'), n = j === 'daftar' ? String(a || '').split(';').filter(Boolean).length : +a || 3;
-  return { kalender: 4.8, grafik: 3.8, brankas: 3.6, tumpuk: 1.4 + Math.min(10, n) * 0.22, daftar: 1.6 + n * 0.5, timbangan: 3, vs: 2.8, maskot: 3.2, peringatan: 3, angka: 3, dunia: 3 }[j] || 3.2; }
+  return { gedung: 5.8, kalender: 4.8, grafik: 3.8, brankas: 3.6, tumpuk: 1.4 + Math.min(10, n) * 0.22, daftar: 1.6 + n * 0.5, timbangan: 3, vs: 2.8, maskot: 3.2, peringatan: 3, angka: 3, dunia: 3 }[j] || 3.2; }
 function susun(ep) {
   const topik = ep.topik || [ep], S = [], n = topik.length;
   const pembuka = n > 1 ? `Halo! Di video kali ini kita bahas ${n} hal penting seputar emas. Simak sampai habis, ya.` : `Halo! Kali ini kita bahas: ${ep.judul.replace(/\*/g, '')}. Simak sampai habis, ya.`;
@@ -672,21 +743,33 @@ function gambarReels(x, c, lay, prev, st, t, ep, S, total) {
   if (si !== st.si) { if (st.si >= 0) { const p = prev.getContext('2d'); p.setTransform(1, 0, 0, 1, 0, 0); p.globalAlpha = 1; p.drawImage(c, 0, 0); } st.si = si; }
   GOYANG *= 0.82; const K = kamera(si, lt, seg.dur, t);
   x.save(); x.translate(K.dx * 0.25, 0); latar3D(x, t, tema); x.restore();
-  const ly = lay.getContext('2d'); ly.setTransform(1, 0, 0, 1, 0, 0); ly.globalAlpha = 1; ly.globalCompositeOperation = 'source-over'; ly.clearRect(0, 0, RW, RH);
+  const ly = lay.getContext('2d'); ly.setTransform(SK, 0, 0, SK, 0, 0); ly.globalAlpha = 1; ly.globalCompositeOperation = 'source-over'; ly.clearRect(0, 0, RW, RH);
   ly.save(); ly.translate(RW / 2, LANTAI); ly.scale(K.z, K.z); ly.rotate(K.rot); ly.translate(-RW / 2 + K.dx, -LANTAI + K.dy);
   if (seg.jenis === 'intro') { aksiMaskot(ly, lt, RW / 2, 700, 150, t, 'senang', -1); hujanKoin(ly, lt, 1.2, 10); ingot3D(ly, 600 + Math.sin(t * 1.3) * 30, 520 + Math.sin(t * 2 + 1) * 25, 42, t * 1.5, 0.5, prog(lt, 0.4, 0.5)); }
   else if (seg.jenis === 'bab') { const d = prog(lt, 0, 0.7); koin3D(ly, RW / 2, LANTAI - 260 - (1 - eBounce(d)) * 600, 150, (1 - eOut(prog(lt, 0, 1.4))) * 22 + t * 1.5, 0.12); if (lt > 0.26 && lt < 0.31) guncang(8);
     ledak(ly, RW / 2, LANTAI - 260, lt - 0.26, 22, 260); kilau(ly, RW / 2, LANTAI - 260, t, 8, 230); bayang(ly, RW / 2, 200 * d);
     for (let i = 0; i < 3; i++) { const f = ((lt * 0.9 + i * 0.33) % 1), X = -100 + f * (RW + 200), Y = 380 + i * 150 + Math.sin(f * 6) * 30; ingot3D(ly, X, Y, 26, t * 3 + i, 0.5, 0.8); } }
-  else if (seg.jenis === 'adegan') { const [j, arg] = String(seg.vis).split(':'); (ILUS[j] || ILUS.maskot)(ly, lt, arg, t, si);
-    if (!['maskot', 'vs', 'tumpuk', 'dunia', 'timbangan', 'daftar'].includes(j)) { const kiri = j === 'brankas' || j === 'kalender' || (j !== 'grafik' && si % 2); aksiMaskot(ly, lt, kiri ? 95 : 625, LANTAI - 112, 56, t, suasana(seg.vis), kiri ? -1 : 1, 0.5); } }
+  else if (seg.jenis === 'adegan') { const [j, arg] = String(seg.vis).split(':'); (ILUS[j] || ILUS.maskot)(ly, lt, arg, t, si, seg);
+    if (!['maskot', 'vs', 'tumpuk', 'dunia', 'timbangan', 'daftar', 'grafik', 'gedung', 'angka'].includes(j)) { const kiri = j === 'brankas' || j === 'kalender' || (j !== 'grafik' && si % 2); aksiMaskot(ly, lt, kiri ? 95 : 625, LANTAI - 112, 56, t, suasana(seg.vis), kiri ? -1 : 1, 0.5); } }
   else { logo(ly, RW / 2, 470, 190 * eBack(prog(lt, 0, 0.6) || 0.01)); aksiMaskot(ly, lt, RW / 2 + 190, 770, 80, t, 'bangga', 1, 0.2); koin3D(ly, 170, 790 + Math.sin(t * 2) * 10, 60, t * 1.6); hujanKoin(ly, lt, 0.4, 12); }
   kilapSapu(ly, lt, seg.jenis === 'adegan' ? 1.2 : 0.7);
   ly.restore();
-  x.save(); x.beginPath(); x.rect(0, LANTAI, RW, RH - LANTAI); x.clip(); x.globalAlpha = 0.32; x.translate(0, 2 * LANTAI); x.scale(1, -1); x.drawImage(lay, 0, 0); x.restore();   // pantulan
+  const dunia = seg.jenis === 'adegan' && String(seg.vis).startsWith('gedung');
+  if (dunia) { x.drawImage(lay, 0, 0, RW, RH); } else {
+  const rf = st.rf, rc = rf.getContext('2d'); rc.setTransform(1, 0, 0, 1, 0, 0); rc.clearRect(0, 0, rf.width, rf.height); rc.filter = `blur(${2 * SK}px)`; rc.drawImage(lay, 0, 0, rf.width, rf.height); rc.filter = 'none';
+  x.save(); x.beginPath(); x.rect(0, LANTAI, RW, RH - LANTAI); x.clip(); x.globalAlpha = 0.34; x.translate(0, 2 * LANTAI); x.scale(1, -1); x.drawImage(rf, 0, 0, RW, RH); x.restore();   // pantulan lantai (sedikit buram, seperti lantai mengilap asli)
   const M = TEMA[tema % TEMA.length], fd = x.createLinearGradient(0, LANTAI, 0, LANTAI + 260); fd.addColorStop(0, M.f + '00'); fd.addColorStop(1, M.f); x.fillStyle = fd; x.fillRect(0, LANTAI, RW, 260); x.fillStyle = M.f; x.fillRect(0, LANTAI + 259, RW, RH);
-  gridLantai(x, t, tema); x.drawImage(lay, 0, 0); bokehDepan(x, t, tema);
-  const pb = clamp(lt / Math.max(0.5, seg.dur - 0.6)), nb = (ep.topik || [ep]).length;
+  gridLantai(x, t, tema); x.drawImage(lay, 0, 0, RW, RH);
+  const bl = st.bl, bc = bl.getContext('2d'); bc.setTransform(1, 0, 0, 1, 0, 0); bc.globalCompositeOperation = 'source-over'; bc.fillStyle = '#000'; bc.fillRect(0, 0, bl.width, bl.height);   // bloom: bagian terang "bercahaya"
+  bc.filter = 'brightness(0.95) contrast(2.4) blur(5px)'; bc.drawImage(c, 0, 0, bl.width, bl.height); bc.filter = 'none';
+  x.save(); x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.55; x.drawImage(bl, 0, 0, RW, RH); x.restore();
+  bokehDepan(x, t, tema);
+  if (seg.jenis === 'adegan' || seg.jenis === 'bab') { const sp = st.koinBuram || (st.koinBuram = (() => { const k = CV.createCanvas(Math.round(220 * SK), Math.round(220 * SK)), kc = k.getContext('2d'); kc.scale(SK, SK); koin3D(kc, 110, 110, 70, 0.9, 0.3);
+      const b = CV.createCanvas(k.width, k.height), bc2 = b.getContext('2d'); bc2.filter = `blur(${7 * SK}px)`; bc2.drawImage(k, 0, 0); return b; })());
+    for (let i = 0; i < 2; i++) { const f = ((t * 0.07 + rnd(si * 3 + i)) % 1), X = -200 + f * (RW + 400), Y = i ? 980 : 260 + rnd(si + i) * 200, z = 1.4 + i * 0.6; x.save(); x.globalAlpha = 0.55; x.translate(X, Y); x.rotate(t * 0.3 + i); x.drawImage(sp, -110 * z, -110 * z, 220 * z, 220 * z); x.restore(); } } }
+  x.save(); x.globalCompositeOperation = 'soft-light'; const gr = x.createLinearGradient(0, 0, RW, RH); gr.addColorStop(0, 'rgba(255,170,80,.45)'); gr.addColorStop(1, 'rgba(30,110,150,.40)'); x.fillStyle = gr; x.fillRect(0, 0, RW, RH); x.restore();   // gradasi warna sinematik
+  const vg = x.createRadialGradient(RW / 2, 620, 300, RW / 2, 640, 900); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)'); x.fillStyle = vg; x.fillRect(0, 0, RW, RH);
+  const pb = seg.vlen ? clamp((lt - 0.3) / seg.vlen) : clamp(lt / Math.max(0.5, seg.dur - 0.6)), nb = (ep.topik || [ep]).length;
   if (seg.jenis === 'intro') {
     const q = eBack(prog(lt, 0.1, 0.5)); if (q > 0.01) { x.save(); x.translate(RW / 2, 170); x.rotate((1 - q) * -0.3); x.scale(q, q); rrect(x, -175, -34, 350, 62, 31); x.fillStyle = '#e23b3b'; x.fill(); T(x, nb > 1 ? `KELAS EMAS · ${nb} TOPIK` : 'EDUKASI EMAS', 0, 11, 28, '#fff', 'center', 'bold'); x.restore(); }
     judulAnim(x, ep.judul, RW / 2, 320, 58, 630, lt, t, 0.35); subtitle(x, seg.suara, pb);
@@ -700,11 +783,12 @@ function gambarReels(x, c, lay, prev, st, t, ep, S, total) {
     ['Update harga emas tiap 10 menit', 'Harga Antam & harga toko setiap hari', ep.wa ? 'Beli & jual emas: WA ' + ep.wa : ''].filter(Boolean).forEach((l, i) => T(x, l, RW / 2 + (1 - eOut(prog(lt, 0.6 + i * 0.2, 0.4))) * 200, 950 + i * 50, 30, '#fff', 'center', 'bold', prog(lt, 0.6 + i * 0.2, 0.4)));
   }
   if (si > 0 && lt < TRANS) {                                         // transisi: geser, zoom tembus, lingkaran, putar
-    const p = lt / TRANS, e = p * p * (3 - 2 * p), k = si % 4; x.save();
-    if (k === 0) { x.drawImage(prev, -RW * e, 0); const g = x.createLinearGradient(RW * (1 - e) - 60, 0, RW * (1 - e) + 20, 0); g.addColorStop(0, 'rgba(255,211,77,0)'); g.addColorStop(1, 'rgba(255,230,150,.9)'); x.fillStyle = g; x.fillRect(RW * (1 - e) - 60, 0, 80, RH); }
-    else if (k === 1) { x.globalAlpha = 1 - e; const z = 1 + e * 0.8; x.translate(RW / 2, 640); x.scale(z, z); x.drawImage(prev, -RW / 2, -640); }
-    else if (k === 2) { x.beginPath(); x.rect(0, 0, RW, RH); x.arc(RW / 2, 640, e * 900, 0, 7, true); x.clip('evenodd'); x.drawImage(prev, 0, 0); x.restore(); x.save(); x.strokeStyle = `rgba(255,211,77,${1 - e})`; x.lineWidth = 10; x.beginPath(); x.arc(RW / 2, 640, e * 900, 0, 7); x.stroke(); }
-    else { x.globalAlpha = 1 - e; x.translate(RW / 2, 640); x.rotate(e * 0.6); x.scale(1 - e * 0.7, 1 - e * 0.7); x.drawImage(prev, -RW / 2, -640); }
+    const p = lt / TRANS, e = p * p * (3 - 2 * p), k = si % 5; x.save();
+    if (k === 0) { x.drawImage(prev, -RW * e, 0, RW, RH); const g = x.createLinearGradient(RW * (1 - e) - 60, 0, RW * (1 - e) + 20, 0); g.addColorStop(0, 'rgba(255,211,77,0)'); g.addColorStop(1, 'rgba(255,230,150,.9)'); x.fillStyle = g; x.fillRect(RW * (1 - e) - 60, 0, 80, RH); }
+    else if (k === 1) { x.globalAlpha = 1 - e; const z = 1 + e * 0.8; x.translate(RW / 2, 640); x.scale(z, z); x.drawImage(prev, -RW / 2, -640, RW, RH); }
+    else if (k === 2) { x.beginPath(); x.rect(0, 0, RW, RH); x.arc(RW / 2, 640, e * 900, 0, 7, true); x.clip('evenodd'); x.drawImage(prev, 0, 0, RW, RH); x.restore(); x.save(); x.strokeStyle = `rgba(255,211,77,${1 - e})`; x.lineWidth = 10; x.beginPath(); x.arc(RW / 2, 640, e * 900, 0, 7); x.stroke(); }
+    else if (k === 4) { x.filter = `blur(${Math.round(4 + e * 22) * SK}px)`; x.globalAlpha = 1 - e * 0.9; x.drawImage(prev, RW * e * 0.9, 0, RW, RH); x.filter = 'none'; x.globalAlpha = 0.5 * (1 - e); x.fillStyle = '#fff3cf'; x.fillRect(RW * e * 0.9 - 30, 0, 60, RH); }
+    else { x.globalAlpha = 1 - e; x.translate(RW / 2, 640); x.rotate(e * 0.6); x.scale(1 - e * 0.7, 1 - e * 0.7); x.drawImage(prev, -RW / 2, -640, RW, RH); }
     x.restore(); }
   const bab = seg.b !== undefined && nb > 1 ? `Bagian ${seg.b + 1}: ${(ep.topik[seg.b].judul || '').replace(/\*/g, '')}` : '';
   pitaReels(x, ep, t / total, bab.length > 52 ? bab.slice(0, 50) + '…' : bab);
@@ -734,20 +818,39 @@ function cariJeda(a, sr) { const w = Math.floor(sr * 0.02), e = []; for (let i =
   const th = Math.max(250, [...e].sort((x, y) => x - y)[Math.floor(e.length * 0.2)] * 2.2), J = []; let mulai = -1;
   e.forEach((v, i) => { if (v < th) { if (mulai < 0) mulai = i; } else { if (mulai >= 0 && i - mulai >= 15) J.push({ a: mulai * w, b: i * w, len: i - mulai }); mulai = -1; } });
   return J; }
-function potongAudio(a, sr, teks) {                                    // bagi audio satu potong per adegan, di jeda terpanjang
+function potongAudio(a, sr, teks, akhir = null) {                      // bagi audio satu potong per adegan
   const n = teks.length; if (n === 1) return [a];
-  let J = cariJeda(a, sr).filter(j => j.a > sr * 0.3 && j.b < a.length - sr * 0.3);
-  let titik;
-  if (J.length >= n - 1) titik = J.sort((x, y) => y.len - x.len).slice(0, n - 1).sort((x, y) => x.a - y.a).map(j => Math.floor((j.a + j.b) / 2));
-  else { console.log(`Jeda suara hanya ${J.length}/${n - 1}, dipotong sebanding panjang teks`); const tot = teks.reduce((q, t) => q + t.length, 0); let c = 0; titik = teks.slice(0, -1).map(t => { c += t.length; return Math.floor(a.length * c / tot); }); }   // cadangan: sebanding panjang teks
+  const J = cariJeda(a, sr).filter(j => j.a > sr * 0.3 && j.b < a.length - sr * 0.3), tengah = j => Math.floor((j.a + j.b) / 2);
+  const jepret = (pos, rad) => { let best = null; for (const j of J) { const d = Math.abs(tengah(j) - pos); if (d < rad && (!best || d - j.len * 40 < best.d)) best = { d: d - j.len * 40, p: tengah(j) }; } return best ? best.p : pos; };
+  const tot = teks.reduce((q, t) => q + t.length, 0), sebanding = []; let c = 0; teks.slice(0, -1).forEach(t => { c += t.length; sebanding.push(Math.floor(a.length * c / tot)); });
+  const wajar = T => { let p0 = 0; for (let i = 0; i < n; i++) { const p1 = i < n - 1 ? T[i] : a.length, r = (p1 - p0) / a.length / (teks[i].length / tot); if (!(p1 > p0) || r < 0.45 || r > 2.2) return false; p0 = p1; } return true; };
+  let titik = null, cara = '';
+  if (akhir && akhir.length >= n - 1) { const T = akhir.slice(0, n - 1).map(v => jepret(Math.floor(v * sr), sr * 1.2)); if (T.every((v, i) => !i || v > T[i - 1]) && wajar(T)) { titik = T; cara = 'penyelaras'; } }
+  if (!titik) { const P = J.filter(j => j.len >= 30).sort((x, y) => y.len - x.len).slice(0, n - 1).sort((x, y) => x.a - y.a).map(tengah); if (P.length === n - 1 && wajar(P)) { titik = P; cara = 'jeda panjang'; } }
+  if (!titik) { const T = sebanding.map(v => jepret(v, sr * 0.9)); titik = T.every((v, i) => !i || v > T[i - 1]) ? T : sebanding; cara = 'sebanding teks'; }
+  if (process.env.DEBUG_SUARA || cara === 'sebanding teks') console.log(`Potong suara ${n} bagian: ${cara}`);
   const out = []; let p0 = 0; for (const t of [...titik, a.length]) { out.push(a.subarray(p0, t)); p0 = t; } return out;
+}
+function wavMono(pcm, sr) { const h = Buffer.alloc(44), d = Buffer.from(pcm.buffer, pcm.byteOffset, pcm.length * 2); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(sr, 24); h.writeUInt32LE(sr * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40); return Buffer.concat([h, d]); }
+// minta Gemini (model teks, kuota terpisah) mendengarkan audio & menandai detik akhir tiap kalimat → potongan pas dengan teks
+async function selaraskan(pcm, sr, teks, key) {
+  const daftar = teks.map((t, i) => `${i + 1}. ${t.replace(/<[^>]+>/g, '')}`).join('\n');
+  const prompt = `Audio ini berisi pembacaan berurutan dari ${teks.length} kalimat berikut (bahasa Indonesia):\n${daftar}\n\nDengarkan dengan teliti. Untuk SETIAP kalimat, tentukan detik ketika kata terakhir kalimat itu selesai diucapkan (dihitung dari awal audio, desimal 1 angka). Jawab HANYA array JSON berisi ${teks.length} angka, urut naik.`;
+  for (const model of (process.env.GEMINI_ALIGN_MODEL || 'gemini-flash-latest,gemini-2.5-flash').split(',')) {
+    try { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model.trim()}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ inline_data: { mime_type: 'audio/wav', data: wavMono(pcm, sr).toString('base64') } }, { text: prompt }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
+      const j = await r.json(); const tx = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      const arr = JSON.parse(tx.match(/\[[\s\S]*\]/)?.[0] || 'null'); if (Array.isArray(arr) && arr.length >= teks.length - 1 && arr.every(v => typeof v === 'number')) return arr;
+      console.log('Penyelaras', model, 'tidak memberi jawaban yang bisa dipakai:', r.status, (j.error?.message || tx).slice(0, 120)); }
+    catch (e) { console.log('Penyelaras', model, 'gagal:', e.message); } }
+  return null;
 }
 async function suaraGemini(S, key, nama, tempo) {
   const gaya = 'Narator video edukasi keuangan di media sosial: hangat, antusias, jelas, intonasi naik turun alami seperti orang bercerita' + (tempo < 0.95 ? ', berbicara agak pelan' : tempo > 1.05 ? ', berbicara agak cepat' : ', tempo sedang');
   const teks = S.map(s => ucapan(s.suara)), hasil = new Array(S.length), grup = []; let g = [], len = 0;
   teks.forEach((t, i) => { if (len + t.length > 2200 && g.length) { grup.push(g); g = []; len = 0; } g.push(i); len += t.length; }); if (g.length) grup.push(g);
   for (const [gi, G] of grup.entries()) {
-    const isi = G.map(i => teks[i]).join(' <long pause> '), model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+    const isi = G.map(i => teks[i]).join(' <long pause> <long pause> '), model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
     let b64 = null, err = '';
     for (let coba = 0; coba < 3 && !b64; coba++) {
       if (coba || gi) await tidur(coba ? 25000 : 21000);                 // kuota gratis: 3 permintaan/menit
@@ -759,7 +862,8 @@ async function suaraGemini(S, key, nama, tempo) {
     }
     if (!b64) throw new Error('Gemini: ' + err);
     const buf = Buffer.from(b64, 'base64'); let { pcm, sr } = buf.toString('ascii', 0, 4) === 'RIFF' ? pcmDariWav(buf) : { pcm: new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + (buf.length & ~1))), sr: 24000 };
-    potongAudio(pcm, sr, G.map(i => teks[i])).forEach((pt, k) => { hasil[G[k]] = resample(rapikan(pt, sr), sr); });
+    const akhir = G.length > 1 ? await selaraskan(pcm, sr, G.map(i => teks[i]), key) : null;
+    potongAudio(pcm, sr, G.map(i => teks[i]), akhir).forEach((pt, k) => { hasil[G[k]] = resample(rapikan(pt, sr), sr); });
     if (process.env.DEBUG_SUARA) console.log('durasi potongan:', G.map(i => (hasil[i].length / 44100).toFixed(2) + '/' + (teks[i].length * 0.065).toFixed(2)).join(' '));
   }
   return hasil;
@@ -797,19 +901,22 @@ export async function buatReels(ep, ctx) {
   suara = await ambilSuara(S, ctx, tempo);
   let t = 0; S.forEach((s, i) => { const kata = String(s.suara).split(/\s+/).length;
     // dengan suara: durasi = panjang suara + jeda napas 1 dtk; tanpa suara: ±2,2 kata/detik (nyaman dibaca di HP) + waktu baca judul
-    s.dur = suara ? Math.max(s.min, suara[i].length / 44100 + 0.3 + 1.0 / tempo) : s.jenis === 'adegan' ? Math.max(s.min, Math.min(13, (kata * 0.45 + 1.6) / tempo)) : s.min / Math.min(1, tempo); s.mulai = t; t += s.dur; });
+    s.vlen = suara ? suara[i].length / 44100 : 0; s.dur = suara ? Math.max(s.min, s.vlen + 0.3 + 1.0 / tempo) : s.jenis === 'adegan' ? Math.max(s.min, Math.min(13, (kata * 0.45 + 1.6) / tempo)) : s.min / Math.min(1, tempo); s.mulai = t; t += s.dur; });
   const total = t, n = Math.round(total * RFPS);
   const SR = 44100, N = Math.floor(total * SR), mus = musik(total, [...ep.id || 'x'].reduce((a, c) => a + c.charCodeAt(0), 0)), L = new Float32Array(N), R = new Float32Array(N);
   const vol = suara ? 0.2 : 0.75; for (let i = 0; i < N && 46 + i * 4 < mus.length; i++) { L[i] = mus.readInt16LE(44 + i * 4) * vol; R[i] = mus.readInt16LE(46 + i * 4) * vol; }
   if (suara) S.forEach((s, k) => { const v = suara[k], o = Math.floor((s.mulai + 0.3) * SR); for (let j = 0; j < v.length && o + j < N; j++) { L[o + j] += v[j]; R[o + j] += v[j]; } });
   const id = process.pid + '-' + Math.random().toString(36).slice(2, 7), wav = path.join(os.tmpdir(), `edu-${id}.wav`), out = path.join(os.tmpdir(), `edu-${id}.mp4`); fs.writeFileSync(wav, wavStereo(L, R));
-  const br = Math.max(450, Math.min(1600, Math.floor(44e6 * 8 / total / 1000) - 110));        // jaga < 50 MB (batas bot Telegram)
-  const c = CV.createCanvas(RW, RH), x = c.getContext('2d'), lay = CV.createCanvas(RW, RH), prev = CV.createCanvas(RW, RH), st = { si: -1 }; GOYANG = 0;
-  const p = spawn(ff, ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${RW}x${RH}`, '-r', String(RFPS), '-i', '-', '-i', wav, '-c:a', 'aac', '-b:a', '96k', '-shortest',
+  const res = String(process.env.EDU_RESOLUSI || 'auto').toLowerCase();                       // auto: Full HD bila ≤ 3,5 menit, selain itu 720p (batas 50 MB Telegram)
+  SK = res.includes('1080') ? 1.5 : res.includes('720') ? 1 : total <= 210 ? 1.5 : 1;
+  const br = Math.max(450, Math.min(SK > 1 ? 3600 : 1800, Math.floor(44e6 * 8 / total / 1000) - 110));
+  const PW = Math.round(RW * SK / 2) * 2, PH = Math.round(RH * SK / 2) * 2, kv = () => CV.createCanvas(PW, PH);
+  const c = kv(), x = c.getContext('2d'), lay = kv(), prev = kv(), st = { si: -1, rf: CV.createCanvas(PW >> 1, PH >> 1), bl: CV.createCanvas(PW >> 2, PH >> 2) }; GOYANG = 0;
+  const p = spawn(ff, ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${PW}x${PH}`, '-r', String(RFPS), '-i', '-', '-i', wav, '-c:a', 'aac', '-b:a', '96k', '-shortest',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-maxrate', br + 'k', '-bufsize', br * 2 + 'k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'] });
   let err = ''; p.stderr.on('data', b => err += b); const selesai = new Promise(r => p.on('close', r));
-  for (let i = 0; i < n; i++) { x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; gambarReels(x, c, lay, prev, st, i / RFPS, ep, S, total);
-    if (!p.stdin.write(Buffer.from(x.getImageData(0, 0, RW, RH).data.buffer))) await new Promise(r => p.stdin.once('drain', r)); }
+  for (let i = 0; i < n; i++) { x.setTransform(SK, 0, 0, SK, 0, 0); x.globalAlpha = 1; gambarReels(x, c, lay, prev, st, i / RFPS, ep, S, total);
+    if (!p.stdin.write(Buffer.from(x.getImageData(0, 0, PW, PH).data.buffer))) await new Promise(r => p.stdin.once('drain', r)); }
   p.stdin.end(); const code = await selesai;
   if (code !== 0 || !fs.existsSync(out)) { try { fs.unlinkSync(wav); } catch { } console.log('ffmpeg edukasi gagal:', err.slice(0, 300)); return null; }
   const b = fs.readFileSync(out); b.musik = true; b.reels = true; b.durasi = Math.round(total);

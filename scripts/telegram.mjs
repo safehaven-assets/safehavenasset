@@ -140,6 +140,7 @@ async function siapkanCanvas() {
     CV = await import('@napi-rs/canvas');
     for (const [f, n] of [['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'DejaVu Sans'], ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 'DejaVu Sans']])
       if (fs.existsSync(f)) CV.GlobalFonts.registerFromPath(f, n);
+    const anton = 'node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2'; if (fs.existsSync(anton)) CV.GlobalFonts.registerFromPath(anton, 'Anton');   // huruf judul video edukasi
     if (fs.existsSync('logo-icon.png')) LOGO = await CV.loadImage(fs.readFileSync('logo-icon.png'));
   } catch (e) { console.log('Canvas tidak tersedia, kirim teks saja:', e.message); CV = null; }
 }
@@ -601,7 +602,7 @@ async function konten(D, G) {
     for (const [n, jm] of jadwal.entries()) {
       const [hh, mm] = jm.split('.').map(Number), mulai = hh * 60 + mm;
       if (!(hm >= mulai && hm < mulai + 120 && ST.k['edu' + n] !== hr)) continue;
-      ST.k['edu' + n] = hr; const mulai0 = ST.eduIdx || 0, menit = menitEdu(); ST.eduIdx = mulai0 + topikPerVideo(menit);
+      ST.k['edu' + n] = hr; const mulai0 = ST.eduIdx || 0, menit = menitEdu(n); ST.eduIdx = mulai0 + topikPerVideo(menit);
       if (!(await pesanEdukasi(mulai0, menit))) { try { await kirimEdukasi(D, G, mulai0, menit); } catch (e) { console.log('Edukasi gagal:', e.message); } }
     }
   }
@@ -663,11 +664,13 @@ function isiNaskah(N, D, G) {
   const nilai = { beli: a?.beli && f(a.beli), bb: a?.bb && f(a.bb), selisih: a?.beli && a?.bb && f(a.beli - a.bb), persen: a?.beli && a?.bb && ((a.beli - a.bb) / a.beli * 100).toFixed(1).replace('.', ',') + '%',
     spot: G?.xau && G?.kurs && f(spotOf(G)), xau: G?.xau && usd(G.xau), kurs: G?.kurs && Math.round(G.kurs).toLocaleString('id-ID') };
   let kurang = false; const ganti = t => String(t).replace(/\{(\w+)\}/g, (m, k) => nilai[k] || (kurang = true, m));
-  const out = { ...N, judul: ganti(N.judul), adegan: N.adegan.map(([v, j, n]) => [v, ganti(j), ganti(n)]) };
+  const out = { ...N, judul: ganti(N.judul), adegan: N.adegan.map(([v, j, n]) => [ganti(v), ganti(j), ganti(n)]) };
   return kurang ? null : out;
 }
 // durasi video edukasi: Variable EDU_MENIT, mis. "3", "8", atau rentang acak "1-5" (bawaan)
-function menitEdu() { const v = String(process.env.EDU_MENIT || '1-5').replace(',', '.').match(/([\d.]+)(?:\s*-\s*([\d.]+))?/); if (!v) return 3;
+// durasi per jadwal: Variable EDU_MENIT, satu rentang per jam di EDU_JAM dipisah "|" — bawaan "1-3|3-8" (11.30 video pendek, 19.30 video panjang)
+function menitEdu(n = 0) { const daftar = String(process.env.EDU_MENIT || '1-3|3-8').split(/[|;]/).map(x => x.trim()).filter(Boolean), r = daftar[Math.min(n, daftar.length - 1)] || '3';
+  const v = r.replace(/,/g, '.').match(/([\d.]+)(?:\s*-\s*([\d.]+))?/); if (!v) return 3;
   const a = +v[1], b = v[2] ? +v[2] : a; return Math.max(0.5, Math.min(10, a + Math.random() * Math.max(0, b - a))); }
 const topikPerVideo = m => Math.max(1, Math.min(15, Math.round(m * 60 / 40)));
 // video panjang dibuat di workflow terpisah (edukasi.yml) supaya update harga 10 menit tidak tertunda
