@@ -210,6 +210,62 @@ function gambarGlobalLama(D, G, hist, tutup) {
   return c.toBuffer('image/png');
 }
 
+/* ---------------- kartu harga Antam harian (gaya kartu terang) ---------------- */
+function gambarKartuAntam(D) {
+  const a = D.antam, Wd = 1200, Ht = 720, c = CV.createCanvas(Wd, Ht), x = c.getContext('2d'), nama = String(D?.toko?.nama || '@safehaven.assets');
+  const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, Wd, 112);
+  x.fillStyle = '#eaf2fd'; x.fillRect(0, 112, Wd, 448); x.fillStyle = '#d9e1ea'; x.fillRect(0, 111, Wd, 2);
+  logoAt(x, 40, 20, 72);
+  T(x, nama, 130, 62, 32, '#a5791d', 'left', 'bold'); T(x, 'Info harga emas setiap hari', 132, 92, 19, '#8a8f98', 'left', '');
+  x.fillStyle = '#222'; x.fillRect(545, 26, 3, 62);
+  T(x, 'Harga Emas Antam', 575, 70, 34, '#0f5e4a', 'left', 'bold');
+  x.save(); x.translate(600, 380); x.rotate(-0.35); x.font = `bold 92px ${FONT}`; x.fillStyle = 'rgba(15,46,107,.05)'; x.textAlign = 'center'; x.fillText(nama, 0, 0); x.restore();
+  const [y, m, d] = a.tgl.split('-').map(Number), tgl = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  T(x, `Terakhir diperbarui: ${tgl} | ${String(a.jam || '').replace('.', ':')} WIB`, 600, 178, 28, '#7b8494', 'center');
+  const kartu = (X, judul, nilai, beda, ikon, sub) => {
+    x.save(); x.shadowColor = 'rgba(30,60,110,.18)'; x.shadowBlur = 28; x.shadowOffsetY = 8; rr(X, 225, 360, 215, 30); x.fillStyle = '#fff'; x.fill(); x.restore();
+    T(x, judul, X + 28, 278, 27, '#333a45', 'left', 'bold');
+    ikon(X + 58, 360);
+    T(x, nilai, X + 112, 345, 29, '#3a404a', 'left', '');
+    if (sub) T(x, sub, X + 112, 392, 22, '#7b8494', 'left', 'bold');
+    else { const ok = beda > 0, tu = beda < 0, col = ok ? '#0f7a5c' : tu ? '#e0262b' : '#5b6270', w = X + 112;
+      x.fillStyle = tu ? '#e0262b' : ok ? '#0f7a5c' : '#b5bac2'; x.beginPath();
+      if (ok) { x.moveTo(w + 11, 372); x.lineTo(w + 22, 392); x.lineTo(w, 392); } else if (tu) { x.moveTo(w, 374); x.lineTo(w + 22, 374); x.lineTo(w + 11, 394); }
+      else { x.moveTo(w + 11, 366); x.lineTo(w + 19, 378); x.lineTo(w + 3, 378); x.closePath(); x.fill(); x.beginPath(); x.moveTo(w + 3, 384); x.lineTo(w + 19, 384); x.lineTo(w + 11, 396); }
+      x.closePath(); x.fill(); T(x, 'Rp ' + Math.abs(beda).toLocaleString('id-ID'), w + 32, 393, 27, col, 'left', 'bold'); }
+  };
+  const batang = (X, Y) => { rr(X - 17, Y - 28, 34, 56, 6); const g = x.createLinearGradient(X - 17, 0, X + 17, 0); g.addColorStop(0, '#f6b73c'); g.addColorStop(1, '#e8901a'); x.fillStyle = g; x.fill();
+    x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(X, Y - 10, 7, 0, 7); x.fill(); x.fillRect(X - 9, Y + 4, 18, 3); x.fillRect(X - 9, Y + 11, 18, 3); };
+  const koin = (X, Y) => { x.beginPath(); x.arc(X, Y, 30, 0, 7); x.fillStyle = '#f7c531'; x.fill(); x.beginPath(); x.arc(X, Y, 23, 0, 7); x.fillStyle = '#f5b800'; x.fill(); T(x, 'Rp', X, Y + 8, 22, '#c98a00', 'center', 'bold'); };
+  const persen = (X, Y) => { x.beginPath(); x.arc(X, Y, 30, 0, 7); x.fillStyle = '#e3e8ef'; x.fill(); T(x, '%', X, Y + 10, 30, '#5b6270', 'center', 'bold'); };
+  kartu(30, 'Harga Beli Emas', rp(a.beli) + '/gr', a.prevBeli ? a.beli - a.prevBeli : 0, batang);
+  kartu(420, 'Harga Buyback Emas', rp(a.bb) + '/gr', a.prevBb ? a.bb - a.prevBb : 0, koin);
+  kartu(810, 'Selisih Beli–Buyback', rp(a.beli - a.bb) + '/gr', 0, persen, ((a.beli - a.bb) / a.beli * 100).toFixed(1).replace('.', ',') + '% dari beli');
+  T(x, 'Perubahan dibanding harga Antam sebelumnya', 600, 505, 21, '#8a93a3', 'center');
+  x.fillStyle = '#0f2e6b'; x.fillRect(0, 560, Wd, 160);
+  T(x, 'Harga referensi Antam  ·  ' + nama, 600, 625, 30, '#ffffff', 'center', 'bold');
+  const wa = String(D?.toko?.wa || '').replace(/^62/, '0'), tgc = String(D?.toko?.links?.tg || '').replace(/^https?:\/\//, '');
+  T(x, [wa ? 'Pesan via WA ' + wa : '', tgc].filter(Boolean).join('   ·   '), 600, 672, 23, '#c9d6f0', 'center');
+  return c.toBuffer('image/png');
+}
+/* kirim beberapa media sebagai satu album Telegram (foto/video); ke WA dikirim satu per satu */
+async function kirimAlbum(nama, items, caption, textFull, waItems) {
+  items = items.filter(Boolean); if (caption.length > 1024) caption = caption.slice(0, 1000) + '…';
+  if (DRY) { console.log(`--- ${nama} (ALBUM: ${items.map(b => b.isVid ? 'video' : 'foto').join(' + ')}) → Telegram${WHAPI ? ' + WA' : ''} · ${jamWIB()} WIB ---\n${caption}\n`);
+    if (OUT) items.forEach((b, i) => fs.writeFileSync(`${OUT}/${nama}-${i + 1}.${b.isVid ? 'mp4' : 'png'}`, b)); return; }
+  if (WHAPI && WA_CH) { let ok = true; for (const [b, cap] of waItems) ok = (await wa(b, cap, textFull)) && ok;
+    if (!ok) lapor('wa', `⚠️ Posting "${nama}" <b>gagal terkirim ke Channel WA</b> (Whapi). Telegram tetap jalan.`); }
+  if (!TOKEN || !CHAT) return;
+  try {
+    const f = new FormData(); f.append('chat_id', CHAT);
+    f.append('media', JSON.stringify(items.map((b, i) => b.isVid ? { type: 'video', media: `attach://m${i}`, width: 720, height: 900, supports_streaming: true, ...(i === 0 ? { caption, parse_mode: 'HTML' } : {}) }
+      : { type: 'photo', media: `attach://m${i}`, ...(i === 0 ? { caption, parse_mode: 'HTML' } : {}) })));
+    items.forEach((b, i) => f.append(`m${i}`, new Blob([b], { type: b.isVid ? 'video/mp4' : 'image/png' }), `m${i}.${b.isVid ? 'mp4' : 'png'}`));
+    await tg('sendMediaGroup', f, true);
+  } catch (e) { console.log('Album gagal, kirim satu per satu:', e.message); await kirim(nama, items[0], caption, textFull, false); }
+}
+
 /* ---------------- gambar global gaya grafik candlestick (landscape) ---------------- */
 // Sumber candle: Yahoo Finance GC=F 15 menit (disesuaikan ke harga spot) → Twelve Data (jika ada key) → riwayat bot (30 menit)
 async function ambilCandle(G, hist) {
@@ -297,7 +353,7 @@ async function tg(method, body, isForm) {
 async function wa(img, caption, textFull, vid) {
   if (!WHAPI || !WA_CH) return false;
   const jenis = vid ? 'video' : img ? 'image' : 'text';
-  const body = vid ? { to: WA_CH, media: 'data:video/mp4;base64,' + vid.toString('base64'), caption: keWA(caption) }
+  const body = vid ? { to: WA_CH, media: 'data:video/mp4;base64,' + (vid.wa || vid).toString('base64'), caption: keWA(caption) }
     : img ? { to: WA_CH, media: 'data:image/png;base64,' + img.toString('base64'), caption: keWA(caption) } : { to: WA_CH, body: keWA(textFull) };
   for (const tunggu of [0, 1000, 2000, 4000]) {
     if (tunggu) await new Promise(r => setTimeout(r, tunggu));
@@ -318,7 +374,7 @@ async function kirim(nama, img, caption, textFull, keWa = true, senyap = false, 
   if (!TOKEN || !CHAT) return;
   try {
     if (vid) {   // dengan musik → video biasa; tanpa musik → animasi yang otomatis berputar
-      try { const f = new FormData(), field = vid.musik ? 'video' : 'animation'; f.append('chat_id', CHAT); f.append('caption', caption); f.append('parse_mode', 'HTML'); f.append('width', '720'); f.append('height', '900');
+      try { const f = new FormData(), field = vid.musik ? 'video' : 'animation'; f.append('chat_id', CHAT); f.append('caption', caption); f.append('parse_mode', 'HTML'); f.append('width', '720'); f.append('height', vid.reels ? '1280' : '900'); if (vid.durasi) f.append('duration', String(vid.durasi));
         if (vid.musik) f.append('supports_streaming', 'true'); if (senyap) f.append('disable_notification', 'true'); f.append(field, new Blob([vid], { type: 'video/mp4' }), nama + '.mp4'); await tg(vid.musik ? 'sendVideo' : 'sendAnimation', f, true); return; }
       catch (e) { console.log('Video gagal, kirim gambar/teks:', e.message); }
     }
@@ -539,12 +595,15 @@ async function konten(D, G) {
     else msg = await tg('sendPoll', { chat_id: CHAT, question: q, options: [{ text: '📈 Naik' }, { text: '📉 Turun' }, { text: '➖ Tetap' }], is_anonymous: true, disable_notification: true });
     ST.poll = { tgl: hr, ref: a.beli, msg: msg?.message_id || 0 }; ST.k.polling = hr; console.log('Terkirim: polling tebak harga');
   }
-  // 💡 Edukasi (setiap hari 19.30–21.30)
-  if (waktunya('edukasi', 1170, 1290)) {
-    const i = Math.floor(NOW.getTime() / 864e5) % TIPS.length, [jdl, isi] = TIPS[i];
-    const s = `💡 <b>EDUKASI EMAS #${i + 1}</b>\n\n<b>${esc(jdl)}</b>\n${esc(isi)}\n\nAda pertanyaan seputar emas? Tanya kami lewat WhatsApp 👇` + kaki(D, true).replace('Proyeksi hanya perkiraan, bukan saran investasi.', 'Informasi edukasi, bukan saran investasi.');
-    const vE = await video('edukasi', { no: i + 1, judul: jdl, isi });
-    await kirim('edukasi', null, s, s, true, false, vE); ST.k.edukasi = hr; console.log('Terkirim: edukasi');
+  // 🎓 Video edukasi (bawaan 2x sehari: 11.30 & 19.30 WIB, Senin–Sabtu). Atur lewat Variable EDU_JAM, mis. "09.00,13.00,19.30"
+  if (aktif('edukasi')) {
+    const jadwal = (process.env.EDU_JAM || '11.30,19.30').split(',').map(v => v.trim().replace(':', '.')).filter(v => /^\d{1,2}\.\d{2}$/.test(v));
+    for (const [n, jm] of jadwal.entries()) {
+      const [hh, mm] = jm.split('.').map(Number), mulai = hh * 60 + mm;
+      if (!(hm >= mulai && hm < mulai + 120 && ST.k['edu' + n] !== hr)) continue;
+      ST.k['edu' + n] = hr; const mulai0 = ST.eduIdx || 0, menit = menitEdu(); ST.eduIdx = mulai0 + topikPerVideo(menit);
+      if (!(await pesanEdukasi(mulai0, menit))) { try { await kirimEdukasi(D, G, mulai0, menit); } catch (e) { console.log('Edukasi gagal:', e.message); } }
+    }
   }
   // ⚡ Alert gerak cepat: XAUUSD bergerak ≥1% dalam ±1 jam (maks. sekali per 3 jam)
   if (aktif('alert') && G.xau && NOW.getTime() - (ST.alertAt || 0) > 3 * 3600e3) {
@@ -596,6 +655,47 @@ async function testiManual(D, kirimT) {                          // testimoni ya
       await kirim('testi', null, s, s, true, false, v); ST.testiAt = NOW.getTime(); console.log('Terkirim: testimoni ' + t.nama); }
   }
   ST.testiVer = TK.ver;
+}
+/* ---------------- video edukasi harian ---------------- */
+let NMOD;
+function isiNaskah(N, D, G) {
+  const a = D?.antam, f = v => 'Rp ' + Math.round(v).toLocaleString('id-ID');
+  const nilai = { beli: a?.beli && f(a.beli), bb: a?.bb && f(a.bb), selisih: a?.beli && a?.bb && f(a.beli - a.bb), persen: a?.beli && a?.bb && ((a.beli - a.bb) / a.beli * 100).toFixed(1).replace('.', ',') + '%',
+    spot: G?.xau && G?.kurs && f(spotOf(G)), xau: G?.xau && usd(G.xau), kurs: G?.kurs && Math.round(G.kurs).toLocaleString('id-ID') };
+  let kurang = false; const ganti = t => String(t).replace(/\{(\w+)\}/g, (m, k) => nilai[k] || (kurang = true, m));
+  const out = { ...N, judul: ganti(N.judul), adegan: N.adegan.map(([v, j, n]) => [v, ganti(j), ganti(n)]) };
+  return kurang ? null : out;
+}
+// durasi video edukasi: Variable EDU_MENIT, mis. "3", "8", atau rentang acak "1-5" (bawaan)
+function menitEdu() { const v = String(process.env.EDU_MENIT || '1-5').replace(',', '.').match(/([\d.]+)(?:\s*-\s*([\d.]+))?/); if (!v) return 3;
+  const a = +v[1], b = v[2] ? +v[2] : a; return Math.max(0.5, Math.min(10, a + Math.random() * Math.max(0, b - a))); }
+const topikPerVideo = m => Math.max(1, Math.min(15, Math.round(m * 60 / 40)));
+// video panjang dibuat di workflow terpisah (edukasi.yml) supaya update harga 10 menit tidak tertunda
+async function pesanEdukasi(mulai, menit) {
+  const tok = process.env.GH_TOKEN; if (DRY || !tok || !OWNER || /^(0|off|false)$/i.test(process.env.EDU_TERPISAH || '')) return false;
+  try { const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/edukasi.yml/dispatches`, { method: 'POST',
+      headers: { authorization: 'Bearer ' + tok, accept: 'application/vnd.github+json', 'content-type': 'application/json' }, body: JSON.stringify({ ref: process.env.GITHUB_REF_NAME || 'main', inputs: { mulai: String(mulai), menit: menit.toFixed(2) } }) });
+    if (r.status === 204) { console.log(`Video edukasi dipesan (mulai ${mulai}, ±${menit.toFixed(1)} menit)`); return true; }
+    console.log('Pesan workflow edukasi gagal:', r.status, (await r.text()).slice(0, 150)); } catch (e) { console.log('Pesan workflow edukasi gagal:', e.message); }
+  return false;
+}
+async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
+  NMOD = NMOD || await import('./naskah.mjs'); const L = NMOD.NASKAH, mau = topikPerVideo(menit), topik = [];
+  for (let k = 0; k < L.length && topik.length < mau; k++) { const d = isiNaskah(L[(mulai + k) % L.length], D, G); if (d) topik.push(d); }   // lewati naskah yang datanya belum ada
+  if (!topik.length) return;
+  const no = Math.floor(mulai / Math.max(1, mau)) + 1, nama = D?.toko?.nama || '', wa = String(D?.toko?.wa || '').replace(/^62/, '0');
+  const judul = topik.length > 1 ? `${topik.length} hal penting *seputar emas* yang perlu kamu tahu` : topik[0].judul;
+  const ep = { id: topik.map(t => t.id).join('-').slice(0, 60), judul, topik, nama, wa };
+  let v = null;
+  if (CV && !/^(off|0|false)$/i.test(process.env.VIDEO || '')) { try { VMOD = VMOD || await import('./video.mjs');
+    v = await VMOD.buatReels(ep, { CV, LOGO, FONT, ttsKey: (process.env.GOOGLE_TTS_KEY || '').trim(), ttsSuara: (process.env.TTS_SUARA || '').trim() || 'id-ID-Chirp3-HD-Charon', tempo: +(process.env.EDU_TEMPO || '').replace(',', '.') || 1 }); }
+    catch (e) { console.log('Video edukasi gagal:', e.message); } }
+  const bersih = t => esc(String(t).replace(/\*/g, ''));
+  const isi = topik.length > 1 ? 'Di video ini:\n' + topik.map((t, i) => `${i + 1}. ${bersih(t.judul)}`).join('\n')
+    : bersih(topik[0].adegan[0][2]) + '\n\n' + topik[0].adegan.slice(1, 4).map(([, , n]) => '• ' + bersih(n)).join('\n');
+  const s = `🎓 <b>KELAS EMAS: ${bersih(judul).toUpperCase()}</b>${v?.durasi ? ` (${Math.max(1, Math.round(v.durasi / 60))} menit)` : ''}\n\n${isi}\n\n💬 Ada pertanyaan seputar emas? Tanya kami lewat WhatsApp 👇\n#EdukasiEmas #TabunganEmas #Antam` +
+    kaki(D, true).replace('Proyeksi hanya perkiraan, bukan saran investasi.', 'Informasi edukasi, bukan saran investasi.');
+  await kirim('edukasi', null, s, s, true, false, v); console.log(`Terkirim: edukasi ${topik.length} topik` + (v ? ' (video)' : ' (teks)'));
 }
 async function hasilPolling(a) {                                    // dipanggil setelah harga Antam baru terkirim
   const P = ST.poll; if (!aktif('polling') || !P || P.selesai || a.tgl <= P.tgl) return;
@@ -699,6 +799,8 @@ async function main() {
   ST = readJSON(STATE, {}); AK = readJSON('akurasi.json', { riwayat: [] });
   let D = readJSON('harga.json', null); D0 = D; const G = await hargaGlobal(D);
   await siapkanCanvas();
+  if (process.env.MODE === 'edukasi') {                              // dijalankan workflow edukasi.yml: hanya buat & kirim video edukasi
+    await kirimEdukasi(D, G, +process.env.EDU_MULAI || 0, +process.env.EDU_MENIT_RUN || menitEdu()); await kirimAdmin(); return; }
   D = await perintahTelegram(D, G);
   ST.hist = (ST.hist || []).filter(h => h.t > NOW.getTime() - 3 * 864e5);
   if (G.xau && G.kurs) { ST.hist.push({ t: NOW.getTime(), x: G.xau, k: G.kurs }); ST.daily = ST.daily || {}; ST.daily[tglWIB()] = { x: G.xau, k: G.kurs };
@@ -710,11 +812,11 @@ async function main() {
     const key = [a.tgl, a.jam, a.beli, a.bb].join('|');
     if (key !== ST.antamKey) {
       AK_BARU = evaluasiPrediksi(D);
-      const vA = await video('antam', { tgl: hari(a.tgl), jam: a.jam, beli: a.beli, bb: a.bb, prevBeli: a.prevBeli, prevBb: a.prevBb, seri: seriAntam(a) });
-      if (vA) {
-        await kirim('antam', null, capAntam(D).replace('📋 Daftar 0,5 gr – 1 kg ada di gambar.', '📋 Daftar 0,5 gr – 1 kg ada di gambar berikutnya.'), teksAntamLengkap(D, G), true, false, vA);
-        if (CV) await kirim('antam-tabel', gambarAntam(D), `📋 <b>Daftar harga Antam ${hari(a.tgl)}</b> · 0,5 gr – 1 kg`, teksAntamLengkap(D, G), true, true);
-      } else await kirim('antam', CV ? gambarAntam(D) : null, capAntam(D), teksAntamLengkap(D, G));
+      // Update Antam: hanya satu gambar kartu harga (tanpa video & tabel)
+      let kA = null; try { kA = CV && !/^lama$/i.test(process.env.KARTU_ANTAM || '') ? gambarKartuAntam(D) : null; } catch (e) { console.log('Kartu Antam gagal:', e.message); }
+      const capA = capAntam(D).replace(/\n*📋 Daftar 0,5 gr – 1 kg ada di gambar\./, '');
+      if (kA) await kirim('antam', kA, capA, teksAntamLengkap(D, G));
+      else await kirim('antam', CV ? gambarAntam(D) : null, capAntam(D), teksAntamLengkap(D, G));
       ST.antamKey = key; console.log('Terkirim: Antam');
       try { await hasilPolling(a); await rekor(a); } catch (e) { console.log('Konten Antam gagal:', e.message); }
     }
