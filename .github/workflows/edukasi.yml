@@ -57,6 +57,10 @@ jobs:
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
           GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
           TTS_SUARA: ${{ vars.TTS_SUARA }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_SUARA: ${{ vars.GEMINI_SUARA }}
+          ELEVENLABS_KEY: ${{ secrets.ELEVENLABS_KEY }}
+          ELEVEN_SUARA: ${{ vars.ELEVEN_SUARA }}
           EDU_TEMPO: ${{ vars.EDU_TEMPO }}
           VIDEO: ${{ vars.VIDEO }}
           MUSIK: ${{ vars.MUSIK }}
