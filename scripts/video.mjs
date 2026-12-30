@@ -730,7 +730,7 @@ function minVisual(vis) { const [j, a] = String(vis).split(':'), n = j === 'daft
   return { gedung: 5.8, kalender: 4.8, grafik: 3.8, brankas: 3.6, tumpuk: 1.4 + Math.min(10, n) * 0.22, daftar: 1.6 + n * 0.5, timbangan: 3, vs: 2.8, maskot: 3.2, peringatan: 3, angka: 3, dunia: 3 }[j] || 3.2; }
 function susun(ep) {
   const topik = ep.topik || [ep], S = [], n = topik.length;
-  const pembuka = n > 1 ? `Halo! Di video kali ini kita bahas ${n} hal penting seputar emas. Simak sampai habis, ya.` : `Halo! Kali ini kita bahas: ${ep.judul.replace(/\*/g, '')}. Simak sampai habis, ya.`;
+  const pembuka = ep.detail ? `Halo! Kali ini kita bahas tuntas: ${ep.judul.replace(/\*/g, '')}. Ada ${n} bagian, simak sampai habis, ya.` : n > 1 ? `Halo! Di video kali ini kita bahas ${n} hal penting seputar emas. Simak sampai habis, ya.` : `Halo! Kali ini kita bahas: ${ep.judul.replace(/\*/g, '')}. Simak sampai habis, ya.`;
   S.push({ jenis: 'intro', suara: pembuka, min: 3.6 });
   topik.forEach((tp, b) => { if (n > 1) S.push({ jenis: 'bab', b, judul: tp.judul, suara: `Bagian ${b + 1}. ${tp.judul}`, min: 3 });
     tp.adegan.forEach(([vis, judul, narasi], i) => S.push({ jenis: 'adegan', b, i, nAd: tp.adegan.length, vis, judul, narasi, suara: narasi, min: minVisual(vis) })); });
@@ -771,7 +771,7 @@ function gambarReels(x, c, lay, prev, st, t, ep, S, total) {
   const vg = x.createRadialGradient(RW / 2, 620, 300, RW / 2, 640, 900); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)'); x.fillStyle = vg; x.fillRect(0, 0, RW, RH);
   const pb = seg.vlen ? clamp((lt - 0.3) / seg.vlen) : clamp(lt / Math.max(0.5, seg.dur - 0.6)), nb = (ep.topik || [ep]).length;
   if (seg.jenis === 'intro') {
-    const q = eBack(prog(lt, 0.1, 0.5)); if (q > 0.01) { x.save(); x.translate(RW / 2, 170); x.rotate((1 - q) * -0.3); x.scale(q, q); rrect(x, -175, -34, 350, 62, 31); x.fillStyle = '#e23b3b'; x.fill(); T(x, nb > 1 ? `KELAS EMAS · ${nb} TOPIK` : 'EDUKASI EMAS', 0, 11, 28, '#fff', 'center', 'bold'); x.restore(); }
+    const q = eBack(prog(lt, 0.1, 0.5)); if (q > 0.01) { x.save(); x.translate(RW / 2, 170); x.rotate((1 - q) * -0.3); x.scale(q, q); rrect(x, -175, -34, 350, 62, 31); x.fillStyle = '#e23b3b'; x.fill(); T(x, ep.detail ? `KELAS EMAS · ${nb} BAGIAN` : nb > 1 ? `KELAS EMAS · ${nb} TOPIK` : 'EDUKASI EMAS', 0, 11, 28, '#fff', 'center', 'bold'); x.restore(); }
     judulAnim(x, ep.judul, RW / 2, 320, 58, 630, lt, t, 0.35); subtitle(x, seg.suara, pb);
   } else if (seg.jenis === 'bab') {
     const q = eBack(prog(lt, 0, 0.45)); if (q > 0.01) { x.save(); x.translate(RW / 2 + (1 - eOut(prog(lt, 0, 0.45))) * -300, 230); x.scale(q, q); rrect(x, -120, -34, 240, 62, 31); x.fillStyle = KUNING; x.fill(); T(x, `BAGIAN ${seg.b + 1}/${nb}`, 0, 11, 28, '#2a1a05', 'center', 'bold'); x.restore(); }

@@ -602,7 +602,7 @@ async function konten(D, G) {
     for (const [n, jm] of jadwal.entries()) {
       const [hh, mm] = jm.split('.').map(Number), mulai = hh * 60 + mm;
       if (!(hm >= mulai && hm < mulai + 120 && ST.k['edu' + n] !== hr)) continue;
-      ST.k['edu' + n] = hr; const mulai0 = ST.eduIdx || 0, menit = menitEdu(n); ST.eduIdx = mulai0 + topikPerVideo(menit);
+      ST.k['edu' + n] = hr; const mulai0 = ST.eduIdx || 0, menit = menitEdu(n); ST.eduIdx = mulai0 + (modeDetail() ? 1 : topikPerVideo(menit));
       if (!(await pesanEdukasi(mulai0, menit))) { try { await kirimEdukasi(D, G, mulai0, menit); } catch (e) { console.log('Edukasi gagal:', e.message); } }
     }
   }
@@ -682,13 +682,77 @@ async function pesanEdukasi(mulai, menit) {
     console.log('Pesan workflow edukasi gagal:', r.status, (await r.text()).slice(0, 150)); } catch (e) { console.log('Pesan workflow edukasi gagal:', e.message); }
   return false;
 }
+// ---------- naskah rinci otomatis: 1 topik dijabarkan jadi beberapa bagian (Gemini, kuota gratis model teks) ----------
+const modeDetail = () => !/^(campur|0|off|false)$/i.test(process.env.EDU_MODE || '') && !!(process.env.GEMINI_API_KEY || '').trim();
+const VISUAL_OK = ['maskot', 'tumpuk', 'grafik', 'vs', 'daftar', 'brankas', 'kalender', 'peringatan', 'dunia', 'timbangan', 'angka', 'gedung'];
+function rapikanVisual(v, judul, D) {
+  let [j, a = ''] = String(v || '').trim().split(':'); j = j.toLowerCase(); a = a.trim();
+  if (!VISUAL_OK.includes(j)) return 'maskot:senang';
+  if (j === 'maskot') return 'maskot:' + (['senang', 'bingung', 'kaget', 'bangga', 'sedih'].includes(a) ? a : 'senang');
+  if (j === 'tumpuk') return 'tumpuk:' + Math.max(1, Math.min(10, parseInt(a) || 3));
+  if (j === 'grafik') return 'grafik:' + (['naik', 'turun', 'zigzag'].includes(a) ? a : 'zigzag');
+  if (j === 'vs') { const [p, q] = a.split('|').map(x => (x || '').trim().slice(0, 18)); return p && q ? `vs:${p}|${q}` : 'maskot:bingung'; }
+  if (j === 'daftar') { const it = a.split(';').map(x => x.trim().slice(0, 24)).filter(Boolean).slice(0, 4); return it.length >= 2 ? 'daftar:' + it.join(';') : 'maskot:senang'; }
+  if (j === 'angka') return /\d/.test(judul) ? 'angka' : 'maskot:senang';
+  if (j === 'gedung') { const b = D?.antam; return b?.beli && b?.bb ? `gedung:${b.bb}|${b.beli}` : 'maskot:senang'; }
+  return j;
+}
+async function naskahDetail(dasar, D, G, menit) {
+  const key = (process.env.GEMINI_API_KEY || '').trim(); if (!key) return null;
+  const adegan = Math.max(5, Math.round(menit * 60 / 11)), nBag = Math.max(2, Math.min(8, Math.round(adegan / 5.5))), kata = Math.round(adegan * 24);
+  const a = D?.antam, f = v => 'Rp ' + Math.round(v).toLocaleString('id-ID');
+  const data = [a?.beli && `Harga beli emas Antam hari ini: ${f(a.beli)} per gram`, a?.bb && `Harga buyback Antam hari ini: ${f(a.bb)} per gram`, a?.beli && a?.bb && `Selisih beli-buyback: ${f(a.beli - a.bb)} (${((a.beli - a.bb) / a.beli * 100).toFixed(1).replace('.', ',')}% dari harga beli)`,
+    G?.xau && `Harga emas dunia (XAUUSD): ${usd(G.xau)} dolar per troy ounce`, G?.kurs && `Kurs: Rp ${Math.round(G.kurs).toLocaleString('id-ID')} per USD`].filter(Boolean).join('\n');
+  const garis = dasar.adegan.map(([, j, n]) => `- ${j.replace(/\*/g, '')}: ${n}`).join('\n');
+  const prompt = `Kamu penulis naskah video edukasi emas untuk akun Instagram/Telegram "${D?.toko?.nama || '@safehaven.assets'}" (toko jual-beli emas di Indonesia).
+Tulis naskah video ±${Math.round(menit * 10) / 10} menit yang membahas SATU topik secara rinci dan runtut: "${dasar.judul.replace(/\*/g, '')}".
+
+Kerangka & poin wajib (kembangkan, jangan hanya diulang):
+${garis}
+
+Data hari ini (pakai angka ini bila relevan, jangan mengarang angka harga lain):
+${data || '-'}
+
+Aturan isi:
+- Bahasa Indonesia santai tapi sopan, sapa penonton dengan "kamu". Kalimat pendek, mudah diucapkan narator.
+- Akurat dan netral: tidak memprediksi harga, tidak menjanjikan untung, tidak menyuruh beli/jual, tidak menjelekkan merek atau toko lain. Untuk hukum agama/pajak, sarankan cek ke ahlinya.
+- Jangan mengarang statistik, tahun, atau kutipan. Contoh hitungan boleh, sebut jelas bahwa itu contoh.
+- Struktur: ${nBag} bagian berurutan (mis. pengertian → kenapa penting → contoh/hitungan → kesalahan umum → tips praktis → kesimpulan), total ${adegan} adegan (±${kata} kata narasi). Bagian terakhir ditutup ringkasan singkat.
+- Setiap adegan: "judul" 2–6 kata (1 kata kunci diapit *bintang*), "narasi" 15–32 kata (1–2 kalimat), "visual" dipilih dari daftar ini SAJA:
+  maskot:senang | maskot:bingung | maskot:kaget | maskot:bangga | maskot:sedih (karakter Si Emas berekspresi),
+  tumpuk:N (N=1–10 batang emas bertumpuk), grafik:naik | grafik:turun | grafik:zigzag,
+  vs:LabelA|LabelB (perbandingan, label ≤16 huruf), daftar:poin1;poin2;poin3 (2–4 poin ≤22 huruf),
+  brankas (menyimpan/aman), kalender (rutin/waktu), peringatan (waspada/risiko), dunia (global), timbangan (berat/gram/seimbang),
+  angka (HANYA jika judul adegan berisi angka penting), gedung (HANYA untuk membandingkan harga beli vs buyback).
+- Variasikan visual, jangan sama berturut-turut.`;
+  const schema = { type: 'OBJECT', properties: { bagian: { type: 'ARRAY', items: { type: 'OBJECT', properties: { judul: { type: 'STRING' },
+    adegan: { type: 'ARRAY', items: { type: 'OBJECT', properties: { visual: { type: 'STRING' }, judul: { type: 'STRING' }, narasi: { type: 'STRING' } }, required: ['visual', 'judul', 'narasi'] } } }, required: ['judul', 'adegan'] } } }, required: ['bagian'] };
+  for (const model of (process.env.GEMINI_NASKAH_MODEL || 'gemini-flash-latest,gemini-2.5-flash').split(',')) {
+    try { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model.trim()}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, responseMimeType: 'application/json', responseSchema: schema } }) });
+      const j = await r.json(), tx = j.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      if (!tx) { console.log('Naskah rinci', model, 'gagal:', r.status, (j.error?.message || '').slice(0, 140)); continue; }
+      const B = (JSON.parse(tx).bagian || []).map(b => ({ id: dasar.id, judul: String(b.judul || '').replace(/\*/g, '').slice(0, 60),
+        adegan: (b.adegan || []).filter(x => x?.narasi && x?.judul).map(x => { const jd = String(x.judul).slice(0, 60), nr = String(x.narasi).replace(/\s+/g, ' ').trim().slice(0, 260); return [rapikanVisual(x.visual, jd, D), /\*/.test(jd) ? jd : jd.replace(/(\S+)$/, '*$1*'), nr]; }) }))
+        .filter(b => b.judul && b.adegan.length);
+      const jml = B.reduce((q, b) => q + b.adegan.length, 0);
+      if (B.length && jml >= Math.max(3, adegan * 0.45)) { console.log(`Naskah rinci "${dasar.id}": ${B.length} bagian, ${jml} adegan (${model.trim()})`); return B; }
+      console.log('Naskah rinci terlalu pendek:', jml, 'adegan'); }
+    catch (e) { console.log('Naskah rinci', model, 'gagal:', e.message); } }
+  return null;
+}
 async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
-  NMOD = NMOD || await import('./naskah.mjs'); const L = NMOD.NASKAH, mau = topikPerVideo(menit), topik = [];
-  for (let k = 0; k < L.length && topik.length < mau; k++) { const d = isiNaskah(L[(mulai + k) % L.length], D, G); if (d) topik.push(d); }   // lewati naskah yang datanya belum ada
-  if (!topik.length) return;
-  const no = Math.floor(mulai / Math.max(1, mau)) + 1, nama = D?.toko?.nama || '', wa = String(D?.toko?.wa || '').replace(/^62/, '0');
-  const judul = topik.length > 1 ? `${topik.length} hal penting *seputar emas* yang perlu kamu tahu` : topik[0].judul;
-  const ep = { id: topik.map(t => t.id).join('-').slice(0, 60), judul, topik, nama, wa };
+  NMOD = NMOD || await import('./naskah.mjs'); const L = NMOD.NASKAH, nama = D?.toko?.nama || '', wa = String(D?.toko?.wa || '').replace(/^62/, '0');
+  let ep = null;
+  if (modeDetail()) for (let k = 0; k < 5 && !ep; k++) {                // 1 video = 1 topik, dibahas rinci (naskah ditulis otomatis oleh Gemini)
+    const dasar = isiNaskah(L[(mulai + k) % L.length], D, G); if (!dasar) continue;
+    const bagian = await naskahDetail(dasar, D, G, menit); if (bagian) ep = { id: dasar.id, judul: dasar.judul, topik: bagian, detail: true, nama, wa };
+    else break; }
+  if (!ep) { const mau = topikPerVideo(menit), topik = [];                // cadangan: beberapa topik pendek dari naskah bawaan
+    for (let k = 0; k < L.length && topik.length < mau; k++) { const d = isiNaskah(L[(mulai + k) % L.length], D, G); if (d) topik.push(d); }   // lewati naskah yang datanya belum ada
+    if (!topik.length) return;
+    ep = { id: topik.map(t => t.id).join('-').slice(0, 60), judul: topik.length > 1 ? `${topik.length} hal penting *seputar emas* yang perlu kamu tahu` : topik[0].judul, topik, nama, wa }; }
+  const { topik, judul } = ep;
   let v = null;
   if (CV && !/^(off|0|false)$/i.test(process.env.VIDEO || '')) { try { VMOD = VMOD || await import('./video.mjs');
     v = await VMOD.buatReels(ep, { CV, LOGO, FONT, ttsKey: (process.env.GOOGLE_TTS_KEY || '').trim(), ttsSuara: (process.env.TTS_SUARA || '').trim() || 'id-ID-Chirp3-HD-Charon', tempo: +(process.env.EDU_TEMPO || '').replace(',', '.') || 1,
@@ -699,7 +763,7 @@ async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
     : bersih(topik[0].adegan[0][2]) + '\n\n' + topik[0].adegan.slice(1, 4).map(([, , n]) => '• ' + bersih(n)).join('\n');
   const s = `🎓 <b>KELAS EMAS: ${bersih(judul).toUpperCase()}</b>${v?.durasi ? ` (${Math.max(1, Math.round(v.durasi / 60))} menit)` : ''}\n\n${isi}\n\n💬 Ada pertanyaan seputar emas? Tanya kami lewat WhatsApp 👇\n#EdukasiEmas #TabunganEmas #Antam` +
     kaki(D, true).replace('Proyeksi hanya perkiraan, bukan saran investasi.', 'Informasi edukasi, bukan saran investasi.');
-  await kirim('edukasi', null, s, s, true, false, v); console.log(`Terkirim: edukasi ${topik.length} topik` + (v ? ' (video)' : ' (teks)'));
+  await kirim('edukasi', null, s, s, true, false, v); console.log(`Terkirim: edukasi ${topik.length} ${ep.detail ? "bagian (1 topik rinci)" : "topik"}` + (v ? ' (video)' : ' (teks)'));
   try { await kirimIG(topik, judul, nama, wa, v); } catch (e) { console.log('Caption IG gagal:', e.message); }
 }
 // ---------- caption Instagram: dikirim ke chat pribadi admin bersama videonya, tinggal salin & upload ----------
@@ -708,7 +772,7 @@ const TAG_TOPIK = { zakat: '#zakatemas #zakat', gadai: '#gadaiemas', cicilan: '#
   perhiasan: '#perhiasanemas', penipuan: '#waspadapenipuan', 'emas-anak': '#tabungananak', digital: '#emasdigital', pajak: '#pajak', dca: '#nabungrutin' };
 function captionIG(topik, judul, nama, wa, durasi) {
   const b = t => String(t || '').replace(/\*/g, '').replace(/<[^>]+>/g, '').trim(), akun = nama || '@safehaven.assets';
-  const hook = topik.length > 1 ? b(topik[0].judul) : b(judul), emoji = /\?$/.test(hook) ? ' 🤔' : ' 💡';
+  const hook = /^\d+ hal penting/i.test(b(judul)) ? b(topik[0].judul) : b(judul), emoji = /\?$/.test(hook) ? ' 🤔' : ' 💡';
   const tags = ['#emas', '#investasiemas', '#emasantam', '#logammulia', '#hargaemas', '#hargaemashariini', '#tabunganemas', '#nabungemas', '#edukasikeuangan', '#literasikeuangan', '#belajarinvestasi', '#safehavenassets'];
   topik.forEach(t => (TAG_TOPIK[t.id] || '').split(' ').filter(Boolean).forEach(x => { if (!tags.includes(x) && tags.length < 20) tags.push(x); }));
   const story = `${b(judul).toUpperCase()}\nTonton sampai habis 👀\n${akun}`;
