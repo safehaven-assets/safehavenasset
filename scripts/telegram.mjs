@@ -700,6 +700,35 @@ async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
   const s = `🎓 <b>KELAS EMAS: ${bersih(judul).toUpperCase()}</b>${v?.durasi ? ` (${Math.max(1, Math.round(v.durasi / 60))} menit)` : ''}\n\n${isi}\n\n💬 Ada pertanyaan seputar emas? Tanya kami lewat WhatsApp 👇\n#EdukasiEmas #TabunganEmas #Antam` +
     kaki(D, true).replace('Proyeksi hanya perkiraan, bukan saran investasi.', 'Informasi edukasi, bukan saran investasi.');
   await kirim('edukasi', null, s, s, true, false, v); console.log(`Terkirim: edukasi ${topik.length} topik` + (v ? ' (video)' : ' (teks)'));
+  try { await kirimIG(topik, judul, nama, wa, v); } catch (e) { console.log('Caption IG gagal:', e.message); }
+}
+// ---------- caption Instagram: dikirim ke chat pribadi admin bersama videonya, tinggal salin & upload ----------
+const TAG_TOPIK = { zakat: '#zakatemas #zakat', gadai: '#gadaiemas', cicilan: '#cicilanemas', mahar: '#maharemas #hadiahemas', 'vs-kripto': '#bitcoin #kripto', 'vs-saham': '#saham #investasisaham',
+  'vs-properti': '#properti', 'vs-deposito': '#deposito', pendidikan: '#danapendidikan', pensiun: '#danapensiun', 'dana-darurat': '#danadarurat', inflasi: '#inflasi', fed: '#thefed #sukubunga', kurs: '#kursrupiah #dolar',
+  perhiasan: '#perhiasanemas', penipuan: '#waspadapenipuan', 'emas-anak': '#tabungananak', digital: '#emasdigital', pajak: '#pajak', dca: '#nabungrutin' };
+function captionIG(topik, judul, nama, wa, durasi) {
+  const b = t => String(t || '').replace(/\*/g, '').replace(/<[^>]+>/g, '').trim(), akun = nama || '@safehaven.assets';
+  const hook = topik.length > 1 ? b(topik[0].judul) : b(judul), emoji = /\?$/.test(hook) ? ' 🤔' : ' 💡';
+  const tags = ['#emas', '#investasiemas', '#emasantam', '#logammulia', '#hargaemas', '#hargaemashariini', '#tabunganemas', '#nabungemas', '#edukasikeuangan', '#literasikeuangan', '#belajarinvestasi', '#safehavenassets'];
+  topik.forEach(t => (TAG_TOPIK[t.id] || '').split(' ').filter(Boolean).forEach(x => { if (!tags.includes(x) && tags.length < 20) tags.push(x); }));
+  const story = `${b(judul).toUpperCase()}\nTonton sampai habis 👀\n${akun}`;
+  const isi = topik.length > 1 ? 'Di video ini kita bahas:\n' + topik.map((t, i) => `${i + 1}. ${b(t.judul)}`).join('\n') : b(topik[0].adegan[0][2]) + '\n\n' + topik[0].adegan.slice(1, 4).map(([, , n]) => '✅ ' + b(n)).join('\n');
+  const feed = `${hook}${emoji}\n\n${isi}\n\n💾 Simpan video ini biar nggak lupa & bagikan ke teman yang lagi mulai nabung emas!\n\n📲 Update harga emas setiap hari + layanan jual-beli emas${wa ? ': WA ' + wa : ''}\n👉 Follow ${akun}\n\n⚠️ Konten edukasi, bukan saran investasi.\n\n${tags.join(' ')}`;
+  return { story, feed: feed.slice(0, 2150), durasi };
+}
+async function kirimIG(topik, judul, nama, wa, v) {
+  if (/^(0|off|false)$/i.test(process.env.IG_CAPTION || '')) return;
+  const C = captionIG(topik, judul, nama, wa, v?.durasi), menit = C.durasi ? Math.max(1, Math.round(C.durasi / 60)) : 0;
+  const pesan = `📸 <b>SIAP UPLOAD KE INSTAGRAM</b>${menit ? ` · video ${menit} menit` : ''}\n` +
+    `Simpan video di atas ke galeri (tahan video → Simpan), lalu salin teks di bawah (ketuk kotaknya).\n\n` +
+    `<b>1) Teks untuk Story</b>${menit > 1 ? ` (video ${menit} menit otomatis dipotong IG per 60 detik)` : ''}:\n<pre>${esc(C.story)}</pre>\n\n<b>2) Caption untuk Reels / Feed:</b>\n<pre>${esc(C.feed)}</pre>`;
+  if (DRY) { console.log('--- CAPTION IG → admin ---\n' + C.story + '\n\n' + C.feed + '\n'); return; }
+  if (!TOKEN || !ADMINS.length) { console.log('Caption IG tidak terkirim: TELEGRAM_ADMIN kosong'); return; }
+  for (const id of ADMINS) {
+    try { if (v) { const f = new FormData(); f.append('chat_id', id); f.append('caption', '🎬 Video untuk Instagram'); f.append('width', '720'); f.append('height', '1280'); f.append('supports_streaming', 'true');
+        if (v.durasi) f.append('duration', String(v.durasi)); f.append('video', new Blob([v], { type: 'video/mp4' }), 'edukasi-ig.mp4'); await tg('sendVideo', f, true); }
+      await tg('sendMessage', { chat_id: id, text: pesan.slice(0, 4090), parse_mode: 'HTML', disable_web_page_preview: true }); console.log('Caption IG terkirim ke admin', id); }
+    catch (e) { console.log('Caption IG ke admin gagal:', e.message); } }
 }
 async function hasilPolling(a) {                                    // dipanggil setelah harga Antam baru terkirim
   const P = ST.poll; if (!aktif('polling') || !P || P.selesai || a.tgl <= P.tgl) return;
