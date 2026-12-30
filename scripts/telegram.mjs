@@ -571,9 +571,24 @@ const TIPS = [
   ['Cek berat & nomor seri', 'Saat menerima emas, cocokkan berat, nomor seri di keping, dan nomor di sertifikat. Pastikan semuanya sama.'],
 ];
 const dekatJam = (ms) => { const W = ST.hist.filter(h => Math.abs(h.t - ms) < 20 * 60e3).sort((p, q) => Math.abs(p.t - ms) - Math.abs(q.t - ms)); return W[0]; };
+// 🎓 Video edukasi: bawaan 1x sehari tayang 08.00 WIB (setiap hari), durasi pas untuk Story IG & Status WA (≤ 60 detik).
+// Video mulai dibuat EDU_SIAP menit lebih awal (bawaan 20) lalu ditahan sampai jam tayang. Atur lewat Variable EDU_JAM, EDU_MENIT.
+async function jadwalEdukasi(D, G) {
+  if (!aktif('edukasi') || (hariMinggu() && /^(0|off|false|libur)$/i.test(process.env.EDU_MINGGU || ''))) return;
+  ST.k = ST.k || {}; const w = wib(), hm = w.getUTCHours() * 60 + w.getUTCMinutes(), hr = tglWIB(), siap = Math.max(0, Math.min(60, +(process.env.EDU_SIAP || 20) || 0));
+  const jadwal = (process.env.EDU_JAM || '08.00').split(',').map(v => v.trim().replace(':', '.')).filter(v => /^\d{1,2}\.\d{2}$/.test(v));
+  for (const [n, jm] of jadwal.entries()) {
+    const [hh, mm] = jm.split('.').map(Number), tayang = hh * 60 + mm, mulai = tayang - siap;
+    if (!(hm >= mulai && hm < tayang + 90 && ST.k['edu' + n] !== hr)) continue;
+    const pada = new Date(Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), hh, mm) - 7 * 3600e3).toISOString();   // jam tayang (UTC)
+    ST.k['edu' + n] = hr; const mulai0 = ST.eduIdx || 0, menit = menitEdu(n); ST.eduIdx = mulai0 + (modeDetail() || menit < 0 ? 1 : topikPerVideo(menit));
+    if (!(await pesanEdukasi(mulai0, menit, pada))) { try { await kirimEdukasi(D, G, mulai0, menit, null); } catch (e) { console.log('Edukasi gagal:', e.message); } }
+  }
+}
 async function konten(D, G) {
   if (jamSunyi()) return;
-  if (hariMinggu()) { await testiManual(D); return; }        // Minggu: tanpa konten otomatis
+  await jadwalEdukasi(D, G);                                     // video edukasi: setiap hari termasuk Minggu
+  if (hariMinggu()) { await testiManual(D); return; }        // Minggu: tanpa konten otomatis lain
   ST.k = ST.k || {};
   const w = wib(), hm = w.getUTCHours() * 60 + w.getUTCMinutes(), dow = w.getUTCDay(), hr = tglWIB(), a = D?.antam;
   const waktunya = (k, mulai, selesai) => aktif(k) && hm >= mulai && hm < selesai && ST.k[k] !== hr;
@@ -595,16 +610,6 @@ async function konten(D, G) {
     if (DRY) console.log('--- polling ---\n' + q + '\n[📈 Naik] [📉 Turun] [➖ Tetap]\n');
     else msg = await tg('sendPoll', { chat_id: CHAT, question: q, options: [{ text: '📈 Naik' }, { text: '📉 Turun' }, { text: '➖ Tetap' }], is_anonymous: true, disable_notification: true });
     ST.poll = { tgl: hr, ref: a.beli, msg: msg?.message_id || 0 }; ST.k.polling = hr; console.log('Terkirim: polling tebak harga');
-  }
-  // 🎓 Video edukasi (bawaan 2x sehari: 11.30 & 19.30 WIB, Senin–Sabtu). Atur lewat Variable EDU_JAM, mis. "09.00,13.00,19.30"
-  if (aktif('edukasi')) {
-    const jadwal = (process.env.EDU_JAM || '11.30,19.30').split(',').map(v => v.trim().replace(':', '.')).filter(v => /^\d{1,2}\.\d{2}$/.test(v));
-    for (const [n, jm] of jadwal.entries()) {
-      const [hh, mm] = jm.split('.').map(Number), mulai = hh * 60 + mm;
-      if (!(hm >= mulai && hm < mulai + 120 && ST.k['edu' + n] !== hr)) continue;
-      ST.k['edu' + n] = hr; const mulai0 = ST.eduIdx || 0, menit = menitEdu(n); ST.eduIdx = mulai0 + (modeDetail() ? 1 : topikPerVideo(menit));
-      if (!(await pesanEdukasi(mulai0, menit))) { try { await kirimEdukasi(D, G, mulai0, menit); } catch (e) { console.log('Edukasi gagal:', e.message); } }
-    }
   }
   // ⚡ Alert gerak cepat: XAUUSD bergerak ≥1% dalam ±1 jam (maks. sekali per 3 jam)
   if (aktif('alert') && G.xau && NOW.getTime() - (ST.alertAt || 0) > 3 * 3600e3) {
@@ -669,15 +674,16 @@ function isiNaskah(N, D, G) {
 }
 // durasi video edukasi: Variable EDU_MENIT, mis. "3", "8", atau rentang acak "1-5" (bawaan)
 // durasi per jadwal: Variable EDU_MENIT, satu rentang per jam di EDU_JAM dipisah "|" — bawaan "1-3|3-8" (11.30 video pendek, 19.30 video panjang)
-function menitEdu(n = 0) { const daftar = String(process.env.EDU_MENIT || '1-3|3-8').split(/[|;]/).map(x => x.trim()).filter(Boolean), r = daftar[Math.min(n, daftar.length - 1)] || '3';
+function menitEdu(n = 0) { const daftar = String(process.env.EDU_MENIT || 'story').split(/[|;]/).map(x => x.trim()).filter(Boolean), r = daftar[Math.min(n, daftar.length - 1)] || '3';
+  if (/story|status|60\s*d/i.test(r)) return -1;                       // -1 = video Story/Status (≤ 60 detik)
   const v = r.replace(/,/g, '.').match(/([\d.]+)(?:\s*-\s*([\d.]+))?/); if (!v) return 3;
   const a = +v[1], b = v[2] ? +v[2] : a; return Math.max(0.5, Math.min(10, a + Math.random() * Math.max(0, b - a))); }
-const topikPerVideo = m => Math.max(1, Math.min(15, Math.round(m * 60 / 40)));
+const topikPerVideo = m => m < 0 ? 1 : Math.max(1, Math.min(15, Math.round(m * 60 / 40)));
 // video panjang dibuat di workflow terpisah (edukasi.yml) supaya update harga 10 menit tidak tertunda
-async function pesanEdukasi(mulai, menit) {
+async function pesanEdukasi(mulai, menit, pada = '') {
   const tok = process.env.GH_TOKEN; if (DRY || !tok || !OWNER || /^(0|off|false)$/i.test(process.env.EDU_TERPISAH || '')) return false;
   try { const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/edukasi.yml/dispatches`, { method: 'POST',
-      headers: { authorization: 'Bearer ' + tok, accept: 'application/vnd.github+json', 'content-type': 'application/json' }, body: JSON.stringify({ ref: process.env.GITHUB_REF_NAME || 'main', inputs: { mulai: String(mulai), menit: menit.toFixed(2) } }) });
+      headers: { authorization: 'Bearer ' + tok, accept: 'application/vnd.github+json', 'content-type': 'application/json' }, body: JSON.stringify({ ref: process.env.GITHUB_REF_NAME || 'main', inputs: { mulai: String(mulai), menit: menit.toFixed(2), kirim: pada } }) });
     if (r.status === 204) { console.log(`Video edukasi dipesan (mulai ${mulai}, ±${menit.toFixed(1)} menit)`); return true; }
     console.log('Pesan workflow edukasi gagal:', r.status, (await r.text()).slice(0, 150)); } catch (e) { console.log('Pesan workflow edukasi gagal:', e.message); }
   return false;
@@ -699,13 +705,13 @@ function rapikanVisual(v, judul, D) {
 }
 async function naskahDetail(dasar, D, G, menit) {
   const key = (process.env.GEMINI_API_KEY || '').trim(); if (!key) return null;
-  const adegan = Math.max(5, Math.round(menit * 60 / 11)), nBag = Math.max(2, Math.min(8, Math.round(adegan / 5.5))), kata = Math.round(adegan * 24);
+  const story = menit < 0, adegan = story ? 6 : Math.max(5, Math.round(menit * 60 / 11)), nBag = story ? 1 : Math.max(2, Math.min(8, Math.round(adegan / 5.5))), kata = story ? 115 : Math.round(adegan * 24);
   const a = D?.antam, f = v => 'Rp ' + Math.round(v).toLocaleString('id-ID');
   const data = [a?.beli && `Harga beli emas Antam hari ini: ${f(a.beli)} per gram`, a?.bb && `Harga buyback Antam hari ini: ${f(a.bb)} per gram`, a?.beli && a?.bb && `Selisih beli-buyback: ${f(a.beli - a.bb)} (${((a.beli - a.bb) / a.beli * 100).toFixed(1).replace('.', ',')}% dari harga beli)`,
     G?.xau && `Harga emas dunia (XAUUSD): ${usd(G.xau)} dolar per troy ounce`, G?.kurs && `Kurs: Rp ${Math.round(G.kurs).toLocaleString('id-ID')} per USD`].filter(Boolean).join('\n');
   const garis = dasar.adegan.map(([, j, n]) => `- ${j.replace(/\*/g, '')}: ${n}`).join('\n');
   const prompt = `Kamu penulis naskah video edukasi emas untuk akun Instagram/Telegram "${D?.toko?.nama || '@safehaven.assets'}" (toko jual-beli emas di Indonesia).
-Tulis naskah video ±${Math.round(menit * 10) / 10} menit yang membahas SATU topik secara rinci dan runtut: "${dasar.judul.replace(/\*/g, '')}".
+Tulis naskah video ${story ? 'pendek MAKSIMAL 55 detik (untuk Story Instagram & Status WhatsApp)' : '±' + Math.round(menit * 10) / 10 + ' menit'} yang membahas SATU topik secara rinci dan runtut: "${dasar.judul.replace(/\*/g, '')}".
 
 Kerangka & poin wajib (kembangkan, jangan hanya diulang):
 ${garis}
@@ -717,8 +723,8 @@ Aturan isi:
 - Bahasa Indonesia santai tapi sopan, sapa penonton dengan "kamu". Kalimat pendek, mudah diucapkan narator.
 - Akurat dan netral: tidak memprediksi harga, tidak menjanjikan untung, tidak menyuruh beli/jual, tidak menjelekkan merek atau toko lain. Untuk hukum agama/pajak, sarankan cek ke ahlinya.
 - Jangan mengarang statistik, tahun, atau kutipan. Contoh hitungan boleh, sebut jelas bahwa itu contoh.
-- Struktur: ${nBag} bagian berurutan (mis. pengertian → kenapa penting → contoh/hitungan → kesalahan umum → tips praktis → kesimpulan), total ${adegan} adegan (±${kata} kata narasi). Bagian terakhir ditutup ringkasan singkat.
-- Setiap adegan: "judul" 2–6 kata (1 kata kunci diapit *bintang*), "narasi" 15–32 kata (1–2 kalimat), "visual" dipilih dari daftar ini SAJA:
+- Struktur: ${story ? '1 bagian berisi tepat 6 adegan: (1) pembuka yang memancing rasa penasaran, (2) pengertian singkat, (3) contoh nyata/hitungan dengan data hari ini, (4) hal yang sering keliru, (5) tips praktis, (6) kesimpulan satu kalimat. Total ±' + kata + ' kata narasi — padat, jelas, tidak bertele-tele' : nBag + ' bagian berurutan (mis. pengertian → kenapa penting → contoh/hitungan → kesalahan umum → tips praktis → kesimpulan), total ' + adegan + ' adegan (±' + kata + ' kata narasi). Bagian terakhir ditutup ringkasan singkat'}.
+- Setiap adegan: "judul" 2–6 kata (1 kata kunci diapit *bintang*), "narasi" ${story ? '14–22 kata (1 kalimat)' : '15–32 kata (1–2 kalimat)'}, "visual" dipilih dari daftar ini SAJA:
   maskot:senang | maskot:bingung | maskot:kaget | maskot:bangga | maskot:sedih (karakter Si Emas berekspresi),
   tumpuk:N (N=1–10 batang emas bertumpuk), grafik:naik | grafik:turun | grafik:zigzag,
   vs:LabelA|LabelB (perbandingan, label ≤16 huruf), daftar:poin1;poin2;poin3 (2–4 poin ≤22 huruf),
@@ -741,7 +747,7 @@ Aturan isi:
     catch (e) { console.log('Naskah rinci', model, 'gagal:', e.message); } }
   return null;
 }
-async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
+async function kirimEdukasi(D, G, mulai = 0, menit = 3, pada = null) {
   NMOD = NMOD || await import('./naskah.mjs'); const L = NMOD.NASKAH, nama = D?.toko?.nama || '', wa = String(D?.toko?.wa || '').replace(/^62/, '0');
   let ep = null;
   if (modeDetail()) for (let k = 0; k < 5 && !ep; k++) {                // 1 video = 1 topik, dibahas rinci (naskah ditulis otomatis oleh Gemini)
@@ -755,7 +761,7 @@ async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
   const { topik, judul } = ep;
   let v = null;
   if (CV && !/^(off|0|false)$/i.test(process.env.VIDEO || '')) { try { VMOD = VMOD || await import('./video.mjs');
-    v = await VMOD.buatReels(ep, { CV, LOGO, FONT, ttsKey: (process.env.GOOGLE_TTS_KEY || '').trim(), ttsSuara: (process.env.TTS_SUARA || '').trim() || 'id-ID-Chirp3-HD-Charon', tempo: +(process.env.EDU_TEMPO || '').replace(',', '.') || 1,
+    v = await VMOD.buatReels({ ...ep, story: menit < 0 }, { CV, LOGO, FONT, maks: menit < 0 ? 59 : 0, ttsKey: (process.env.GOOGLE_TTS_KEY || '').trim(), ttsSuara: (process.env.TTS_SUARA || '').trim() || 'id-ID-Chirp3-HD-Charon', tempo: +(process.env.EDU_TEMPO || '').replace(',', '.') || 1,
       geminiKey: (process.env.GEMINI_API_KEY || '').trim(), geminiSuara: (process.env.GEMINI_SUARA || '').trim(), elevenKey: (process.env.ELEVENLABS_KEY || '').trim(), elevenSuara: (process.env.ELEVEN_SUARA || '').trim() }); }
     catch (e) { console.log('Video edukasi gagal:', e.message); } }
   const bersih = t => esc(String(t).replace(/\*/g, ''));
@@ -763,6 +769,8 @@ async function kirimEdukasi(D, G, mulai = 0, menit = 3) {
     : bersih(topik[0].adegan[0][2]) + '\n\n' + topik[0].adegan.slice(1, 4).map(([, , n]) => '• ' + bersih(n)).join('\n');
   const s = `🎓 <b>KELAS EMAS: ${bersih(judul).toUpperCase()}</b>${v?.durasi ? ` (${Math.max(1, Math.round(v.durasi / 60))} menit)` : ''}\n\n${isi}\n\n💬 Ada pertanyaan seputar emas? Tanya kami lewat WhatsApp 👇\n#EdukasiEmas #TabunganEmas #Antam` +
     kaki(D, true).replace('Proyeksi hanya perkiraan, bukan saran investasi.', 'Informasi edukasi, bukan saran investasi.');
+  const tunggu = pada ? Date.parse(pada) - Date.now() : 0;              // tahan sampai jam tayang (mis. tepat 08.00)
+  if (tunggu > 0 && tunggu < 50 * 60e3 && !DRY) { console.log(`Video siap, menunggu jam tayang (${Math.round(tunggu / 1000)} dtk)…`); await new Promise(r => setTimeout(r, tunggu)); }
   await kirim('edukasi', null, s, s, true, false, v); console.log(`Terkirim: edukasi ${topik.length} ${ep.detail ? "bagian (1 topik rinci)" : "topik"}` + (v ? ' (video)' : ' (teks)'));
   try { await kirimIG(topik, judul, nama, wa, v); } catch (e) { console.log('Caption IG gagal:', e.message); }
 }
@@ -897,7 +905,7 @@ async function main() {
   let D = readJSON('harga.json', null); D0 = D; const G = await hargaGlobal(D);
   await siapkanCanvas();
   if (process.env.MODE === 'edukasi') {                              // dijalankan workflow edukasi.yml: hanya buat & kirim video edukasi
-    await kirimEdukasi(D, G, +process.env.EDU_MULAI || 0, +process.env.EDU_MENIT_RUN || menitEdu()); await kirimAdmin(); return; }
+    await kirimEdukasi(D, G, +process.env.EDU_MULAI || 0, +process.env.EDU_MENIT_RUN || menitEdu(), process.env.EDU_KIRIM || null); await kirimAdmin(); return; }
   D = await perintahTelegram(D, G);
   ST.hist = (ST.hist || []).filter(h => h.t > NOW.getTime() - 3 * 864e5);
   if (G.xau && G.kurs) { ST.hist.push({ t: NOW.getTime(), x: G.xau, k: G.kurs }); ST.daily = ST.daily || {}; ST.daily[tglWIB()] = { x: G.xau, k: G.kurs };

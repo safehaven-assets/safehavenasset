@@ -731,10 +731,11 @@ function minVisual(vis) { const [j, a] = String(vis).split(':'), n = j === 'daft
 function susun(ep) {
   const topik = ep.topik || [ep], S = [], n = topik.length;
   const pembuka = ep.detail ? `Halo! Kali ini kita bahas tuntas: ${ep.judul.replace(/\*/g, '')}. Ada ${n} bagian, simak sampai habis, ya.` : n > 1 ? `Halo! Di video kali ini kita bahas ${n} hal penting seputar emas. Simak sampai habis, ya.` : `Halo! Kali ini kita bahas: ${ep.judul.replace(/\*/g, '')}. Simak sampai habis, ya.`;
-  S.push({ jenis: 'intro', suara: pembuka, min: 3.6 });
+  S.push(ep.story ? { jenis: 'intro', suara: ep.judul.replace(/\*/g, ''), min: 2.4 } : { jenis: 'intro', suara: pembuka, min: 3.6 });   // story: langsung kalimat pemancing
   topik.forEach((tp, b) => { if (n > 1) S.push({ jenis: 'bab', b, judul: tp.judul, suara: `Bagian ${b + 1}. ${tp.judul}`, min: 3 });
     tp.adegan.forEach(([vis, judul, narasi], i) => S.push({ jenis: 'adegan', b, i, nAd: tp.adegan.length, vis, judul, narasi, suara: narasi, min: minVisual(vis) })); });
-  S.push({ jenis: 'outro', suara: `Semoga bermanfaat! Jangan lupa ikuti ${(ep.nama || 'safehaven assets').replace('@', '').replace('.', ' ')} untuk update harga emas setiap hari.`, min: 4.2 });
+  if (ep.story) S.push({ jenis: 'outro', suara: `Follow ${(ep.nama || 'safehaven assets').replace('@', '').replace('.', ' ')} untuk info emas setiap hari.`, min: 2.8 });
+  else S.push({ jenis: 'outro', suara: `Semoga bermanfaat! Jangan lupa ikuti ${(ep.nama || 'safehaven assets').replace('@', '').replace('.', ' ')} untuk update harga emas setiap hari.`, min: 4.2 });
   return S;
 }
 const TRANS = 0.42;
@@ -771,7 +772,7 @@ function gambarReels(x, c, lay, prev, st, t, ep, S, total) {
   const vg = x.createRadialGradient(RW / 2, 620, 300, RW / 2, 640, 900); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)'); x.fillStyle = vg; x.fillRect(0, 0, RW, RH);
   const pb = seg.vlen ? clamp((lt - 0.3) / seg.vlen) : clamp(lt / Math.max(0.5, seg.dur - 0.6)), nb = (ep.topik || [ep]).length;
   if (seg.jenis === 'intro') {
-    const q = eBack(prog(lt, 0.1, 0.5)); if (q > 0.01) { x.save(); x.translate(RW / 2, 170); x.rotate((1 - q) * -0.3); x.scale(q, q); rrect(x, -175, -34, 350, 62, 31); x.fillStyle = '#e23b3b'; x.fill(); T(x, ep.detail ? `KELAS EMAS · ${nb} BAGIAN` : nb > 1 ? `KELAS EMAS · ${nb} TOPIK` : 'EDUKASI EMAS', 0, 11, 28, '#fff', 'center', 'bold'); x.restore(); }
+    const q = eBack(prog(lt, 0.1, 0.5)); if (q > 0.01) { x.save(); x.translate(RW / 2, 170); x.rotate((1 - q) * -0.3); x.scale(q, q); rrect(x, -175, -34, 350, 62, 31); x.fillStyle = '#e23b3b'; x.fill(); T(x, ep.detail && nb > 1 ? `KELAS EMAS · ${nb} BAGIAN` : nb > 1 ? `KELAS EMAS · ${nb} TOPIK` : 'EDUKASI EMAS', 0, 11, 28, '#fff', 'center', 'bold'); x.restore(); }
     judulAnim(x, ep.judul, RW / 2, 320, 58, 630, lt, t, 0.35); subtitle(x, seg.suara, pb);
   } else if (seg.jenis === 'bab') {
     const q = eBack(prog(lt, 0, 0.45)); if (q > 0.01) { x.save(); x.translate(RW / 2 + (1 - eOut(prog(lt, 0, 0.45))) * -300, 230); x.scale(q, q); rrect(x, -120, -34, 240, 62, 31); x.fillStyle = KUNING; x.fill(); T(x, `BAGIAN ${seg.b + 1}/${nb}`, 0, 11, 28, '#2a1a05', 'center', 'bold'); x.restore(); }
@@ -899,9 +900,17 @@ export async function buatReels(ep, ctx) {
   const ff = ffmpegPath(); if (!CV || !ff) { console.log('Video edukasi dilewati: ffmpeg/canvas tidak ada'); return null; }
   const S = susun(ep), t0 = Date.now(), tempo = Math.max(0.7, Math.min(1.4, +ctx.tempo || 1)); let suara = null;
   suara = await ambilSuara(S, ctx, tempo);
-  let t = 0; S.forEach((s, i) => { const kata = String(s.suara).split(/\s+/).length;
-    // dengan suara: durasi = panjang suara + jeda napas 1 dtk; tanpa suara: ±2,2 kata/detik (nyaman dibaca di HP) + waktu baca judul
-    s.vlen = suara ? suara[i].length / 44100 : 0; s.dur = suara ? Math.max(s.min, s.vlen + 0.3 + 1.0 / tempo) : s.jenis === 'adegan' ? Math.max(s.min, Math.min(13, (kata * 0.45 + 1.6) / tempo)) : s.min / Math.min(1, tempo); s.mulai = t; t += s.dur; });
+  const jeda = ep.story ? 0.45 : 1.0;                                // story: jeda antar-adegan lebih rapat
+  const hitung = () => { let t = 0; S.forEach((s, i) => { const kata = String(s.suara).split(/\s+/).length;
+    // dengan suara: durasi = panjang suara + jeda napas; tanpa suara: ±2,2 kata/detik (nyaman dibaca di HP) + waktu baca judul
+    s.vlen = suara ? suara[i].length / 44100 : 0; s.dur = suara ? Math.max(ep.story ? Math.min(s.min, 2.6) : s.min, s.vlen + 0.3 + jeda / tempo) : s.jenis === 'adegan' ? Math.max(s.min, Math.min(13, (kata * 0.45 + 1.6) / tempo)) : s.min / Math.min(1, tempo);
+    if (s.skala) s.dur = Math.max(2.4, s.dur * s.skala); s.mulai = t; t += s.dur; }); return t; };
+  let t = hitung();
+  if (ctx.maks && t > ctx.maks) {                                     // batas durasi (Story IG / Status WA ≤ 60 dtk)
+    if (suara) { const f = Math.min(1.12, (t - 0.5) / (ctx.maks - 1.5) * 1.02); if (f > 1.01) { const ff = ffmpegPath(); suara = suara.map(v => { const o = spawnSync(ff, ['-loglevel', 'error', '-f', 's16le', '-ar', '44100', '-ac', '1', '-i', '-', '-filter:a', `atempo=${f.toFixed(3)}`, '-f', 's16le', '-'], { input: Buffer.from(v.buffer, v.byteOffset, v.length * 2), maxBuffer: 1 << 28 }).stdout; return o?.length ? new Int16Array(o.buffer.slice(o.byteOffset, o.byteOffset + (o.length & ~1))) : v; }); console.log(`Suara dipercepat ${f.toFixed(2)}x agar ≤ ${ctx.maks} dtk`); t = hitung(); } }
+    else { const ad = S.filter(x => x.jenis === 'adegan'), sisa = ctx.maks - (t - ad.reduce((q, x) => q + x.dur, 0)); const k = Math.max(0.55, sisa / ad.reduce((q, x) => q + x.dur, 0)); ad.forEach(x => x.skala = k); t = hitung(); }
+    while (t > ctx.maks) { const ad = S.map((x, i) => [x, i]).filter(([x]) => x.jenis === 'adegan'); if (ad.length <= 3) break; const [, i] = ad[ad.length - 2]; S.splice(i, 1); if (suara) suara.splice(i, 1); console.log('Adegan dipangkas agar muat durasi'); t = hitung(); }
+  }
   const total = t, n = Math.round(total * RFPS);
   const SR = 44100, N = Math.floor(total * SR), mus = musik(total, [...ep.id || 'x'].reduce((a, c) => a + c.charCodeAt(0), 0)), L = new Float32Array(N), R = new Float32Array(N);
   const vol = suara ? 0.2 : 0.75; for (let i = 0; i < N && 46 + i * 4 < mus.length; i++) { L[i] = mus.readInt16LE(44 + i * 4) * vol; R[i] = mus.readInt16LE(46 + i * 4) * vol; }
