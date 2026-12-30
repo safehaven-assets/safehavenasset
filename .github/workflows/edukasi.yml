@@ -11,9 +11,13 @@ on:
         required: false
         default: "0"
       menit:
-        description: "Perkiraan durasi video (menit, 0.5–10)"
+        description: "Durasi (menit 0.5–10, atau -1 = video Story/Status ≤ 60 detik)"
         required: false
-        default: "3"
+        default: "-1"
+      kirim:
+        description: "Jam tayang (ISO, diisi otomatis oleh bot; kosongkan = langsung kirim)"
+        required: false
+        default: ""
 
 concurrency:
   group: edukasi-emas
@@ -49,6 +53,7 @@ jobs:
           MODE: edukasi
           EDU_MULAI: ${{ inputs.mulai }}
           EDU_MENIT_RUN: ${{ inputs.menit }}
+          EDU_KIRIM: ${{ inputs.kirim }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT: ${{ secrets.TELEGRAM_CHAT }}
           TELEGRAM_ADMIN: ${{ secrets.TELEGRAM_ADMIN }}
@@ -57,6 +62,11 @@ jobs:
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
           GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
           TTS_SUARA: ${{ vars.TTS_SUARA }}
+          EDU_MODE: ${{ vars.EDU_MODE }}
+          IG_CAPTION: ${{ vars.IG_CAPTION }}
+          EDU_RESOLUSI: ${{ vars.EDU_RESOLUSI }}
+          EDU_SIAP: ${{ vars.EDU_SIAP }}
+          EDU_MINGGU: ${{ vars.EDU_MINGGU }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_SUARA: ${{ vars.GEMINI_SUARA }}
           ELEVENLABS_KEY: ${{ secrets.ELEVENLABS_KEY }}

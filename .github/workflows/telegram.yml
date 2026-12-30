@@ -63,6 +63,11 @@ jobs:
           EDU_JAM: ${{ vars.EDU_JAM }}
           GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
           TTS_SUARA: ${{ vars.TTS_SUARA }}
+          EDU_MODE: ${{ vars.EDU_MODE }}
+          IG_CAPTION: ${{ vars.IG_CAPTION }}
+          EDU_RESOLUSI: ${{ vars.EDU_RESOLUSI }}
+          EDU_SIAP: ${{ vars.EDU_SIAP }}
+          EDU_MINGGU: ${{ vars.EDU_MINGGU }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_SUARA: ${{ vars.GEMINI_SUARA }}
           ELEVENLABS_KEY: ${{ secrets.ELEVENLABS_KEY }}
