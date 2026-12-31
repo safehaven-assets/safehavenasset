@@ -849,9 +849,14 @@ async function selaraskan(pcm, sr, teks, key) {
 async function suaraGemini(S, key, nama, tempo) {
   const gaya = 'Narator video edukasi keuangan di media sosial: hangat, antusias, jelas, intonasi naik turun alami seperti orang bercerita' + (tempo < 0.95 ? ', berbicara agak pelan' : tempo > 1.05 ? ', berbicara agak cepat' : ', tempo sedang');
   const teks = S.map(s => ucapan(s.suara)), hasil = new Array(S.length), grup = []; let g = [], len = 0;
-  teks.forEach((t, i) => { if (len + t.length > 2200 && g.length) { grup.push(g); g = []; len = 0; } g.push(i); len += t.length; }); if (g.length) grup.push(g);
+  // satu permintaan per adegan = suara & teks pasti sinkron. Maks. ±8 permintaan per video (kuota gratis ±10/hari):
+  // video pendek (≤ 8 bagian suara) → 1 adegan per permintaan; video panjang → 2–3 adegan per permintaan lalu dipotong.
+  const per = Math.max(1, Math.ceil(teks.length / Math.max(1, +(process.env.GEMINI_MAKS_PERMINTAAN || 8))));
+  teks.forEach((t, i) => { if ((g.length >= per || len + t.length > 2200) && g.length) { grup.push(g); g = []; len = 0; } g.push(i); len += t.length; }); if (g.length) grup.push(g);
+  console.log(`Suara Gemini: ${teks.length} bagian dalam ${grup.length} permintaan`);
+  let model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts'; const cadangan = process.env.GEMINI_TTS_CADANGAN || 'gemini-3.8-flash-lite-tts';
   for (const [gi, G] of grup.entries()) {
-    const isi = G.map(i => teks[i]).join(' <long pause> <long pause> '), model = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+    const isi = G.map(i => teks[i]).join(' <long pause> <long pause> ');
     let b64 = null, err = '';
     for (let coba = 0; coba < 3 && !b64; coba++) {
       if (coba || gi) await tidur(coba ? 25000 : 21000);                 // kuota gratis: 3 permintaan/menit
@@ -859,7 +864,9 @@ async function suaraGemini(S, key, nama, tempo) {
         body: JSON.stringify({ model, input: [{ type: 'user_input', content: [{ type: 'text', text: isi, annotations: [{ type: 'speech_metadata', style: gaya }] }] }], response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice: nama }] } }) });
       const j = await r.json().catch(() => ({}));
       const cari = o => { if (!o || typeof o !== 'object') return null; if (o.type === 'audio' && o.data) return o.data; if (o.inlineData?.data) return o.inlineData.data; for (const v of Object.values(o)) { const f = cari(v); if (f) return f; } return null; };
-      b64 = cari(j); if (!b64) { err = r.status + ' ' + (j.error?.message || JSON.stringify(j).slice(0, 160)); if (r.status !== 429 && r.status < 500) break; }
+      b64 = cari(j); if (!b64) { err = r.status + ' ' + (j.error?.message || JSON.stringify(j).slice(0, 160));
+        if (r.status === 429 && /day|daily|per_day|PerDay/i.test(err) && cadangan && model !== cadangan) { console.log('Kuota harian', model, 'habis → pakai', cadangan); model = cadangan; continue; }
+        if (r.status !== 429 && r.status < 500) break; }
     }
     if (!b64) throw new Error('Gemini: ' + err);
     const buf = Buffer.from(b64, 'base64'); let { pcm, sr } = buf.toString('ascii', 0, 4) === 'RIFF' ? pcmDariWav(buf) : { pcm: new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + (buf.length & ~1))), sr: 24000 };
